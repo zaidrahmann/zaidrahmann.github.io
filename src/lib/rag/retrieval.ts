@@ -63,17 +63,23 @@ export async function retrieve(
   client: GoogleGenAI,
   config: RagConfig,
   question: string,
-  categoryFilter?: string
+  categoryFilter?: string,
+  signal?: AbortSignal
 ): Promise<RetrievalResult> {
   // 1. Embed the question
   const queryEmbedding = await embedWithRetry(
     client,
     config,
     question,
-    'RETRIEVAL_QUERY'
+    'RETRIEVAL_QUERY',
+    3,
+    signal
   );
 
-  // 2. Query Supabase — fetch a larger candidate pool for diversity filtering
+  if (signal?.aborted) throw new Error('Retrieval aborted by caller.');
+
+  // 2. Query Supabase — fetch a larger candidate pool for diversity filtering.
+  // SET LOCAL statement_timeout guards the SQL from running past 10 s.
   const candidateCount = config.topK * config.candidateMultiple;
 
   const { data, error } = await supabase.rpc('match_knowledge_chunks', {

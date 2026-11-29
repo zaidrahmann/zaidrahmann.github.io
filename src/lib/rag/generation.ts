@@ -23,7 +23,8 @@ export async function generate(
   client: GoogleGenAI,
   config: RagConfig,
   question: string,
-  retrieval: RetrievalResult
+  retrieval: RetrievalResult,
+  externalSignal?: AbortSignal
 ): Promise<ModelAnswer> {
   if (retrieval.abstained) {
     return {
@@ -44,9 +45,14 @@ export async function generate(
     // thinkingConfig: { thinkingBudget: 0 }, // uncomment if model supports it
   };
 
-  // Wrap in an AbortSignal for timeout
+  // Wrap in an AbortSignal for timeout; combine with caller's signal if present.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GENERATION_TIMEOUT_MS);
+
+  // AbortSignal.any() propagates the first signal that fires.
+  const combinedSignal = externalSignal
+    ? AbortSignal.any([controller.signal, externalSignal])
+    : controller.signal;
 
   let rawText: string;
   try {
@@ -61,7 +67,7 @@ export async function generate(
       config: {
         ...generationConfig,
         systemInstruction: SYSTEM_PROMPT,
-        abortSignal: controller.signal,
+        abortSignal: combinedSignal,
       } as GenerateContentConfig & { systemInstruction?: string; abortSignal?: AbortSignal },
     });
 

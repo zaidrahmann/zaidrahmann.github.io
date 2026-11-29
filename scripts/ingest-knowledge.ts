@@ -33,6 +33,7 @@ import {
 } from '../src/lib/rag/ingestion.ts';
 import { hashContent } from '../src/lib/rag/chunking.ts';
 import { readFileSync } from 'node:fs';
+import { shouldPrune } from '../src/lib/rag/deploy-ingest.ts';
 
 const KB_DIR = join(process.cwd(), 'knowledge-base');
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -50,9 +51,12 @@ async function main(): Promise<void> {
   // Discover files
   const files = discoverMarkdownFiles(KB_DIR);
   if (files.length === 0) {
-    console.log('No Markdown files found in knowledge-base/');
-    console.log('Run: npm run rag:sync-knowledge');
-    return;
+    // An empty knowledge base is never expected in production. Treat it as an
+    // error so a build that checks out zero Markdown files cannot silently
+    // prune every document from the database.
+    console.error('No Markdown files found in knowledge-base/');
+    console.error('Run: npm run rag:sync-knowledge');
+    process.exit(1);
   }
 
   if (DRY_RUN) {
@@ -122,14 +126,6 @@ async function main(): Promise<void> {
     });
   }
 
-  // Prune
-  if (PRUNE) {
-    console.log('\nPruning removed Markdown documents...');
-    const keys = files.map((f) => toDocumentKey(f, KB_DIR));
-    const pruned = await pruneRemovedMarkdown(supabase, keys);
-    console.log(`  Pruned ${pruned} document(s).`);
-  }
-
   // Summary
   const completed = results.filter((r) => r.status === 'completed');
   const skipped = results.filter((r) => r.status === 'skipped');
@@ -140,11 +136,35 @@ async function main(): Promise<void> {
   console.log(`  Completed : ${completed.length} (${totalChunks} chunks written)`);
   console.log(`  Skipped   : ${skipped.length} (unchanged)`);
   console.log(`  Failed    : ${failed.length}`);
+
   if (failed.length > 0) {
     for (const f of failed) {
       console.error(`    ✗ ${f.key}: ${f.error}`);
     }
+    if (PRUNE) {
+      console.error(
+        '\nPrune skipped: one or more documents failed. ' +
+        'Fix the failures and re-run before pruning.'
+      );
+    }
     process.exit(1);
+  }
+
+  // Prune — only after every discovered file succeeded or was unchanged.
+  // shouldPrune() also guards against an empty knowledge base, so a checkout
+  // that produced zero files cannot reach this point.
+  if (PRUNE) {
+    if (shouldPrune({ discovered: files.length, failed: failed.length })) {
+      console.log('\nPruning removed Markdown documents...');
+      const keys = files.map((f) => toDocumentKey(f, KB_DIR));
+      const pruned = await pruneRemovedMarkdown(supabase, keys);
+      console.log(`  Pruned ${pruned} document(s).`);
+    } else {
+      // shouldPrune returned false with failed=0 only when discovered=0,
+      // which is already caught above. This branch is defensive.
+      console.error('\nPrune skipped: no Markdown files were discovered.');
+      process.exit(1);
+    }
   }
 
   console.log('\nDone.\n');

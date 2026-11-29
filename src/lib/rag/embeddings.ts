@@ -104,7 +104,8 @@ export async function embedWithTokenCheck(
   client: GoogleGenAI,
   config: RagConfig,
   text: string,
-  taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY'
+  taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY',
+  signal?: AbortSignal
 ): Promise<number[]> {
   // Check token count first
   const tokenCount = await countTokens(client, config.embeddingModel, text);
@@ -124,7 +125,8 @@ export async function embedWithTokenCheck(
     config: {
       taskType,
       outputDimensionality: config.embeddingDimensions,
-    },
+      abortSignal: signal,
+    } as Parameters<typeof client.models.embedContent>[0]['config'],
   });
 
   const values = (response.embeddings?.[0] as { values?: number[] } | undefined)?.values;
@@ -151,19 +153,22 @@ function isRetriable(err: unknown): boolean {
 
 /**
  * Embed text with retry on 429/503. Does NOT retry TokenLimitError.
+ * Optional AbortSignal cancels in-flight API calls immediately.
  */
 export async function embedWithRetry(
   client: GoogleGenAI,
   config: RagConfig,
   text: string,
   taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY',
-  maxRetries = 3
+  maxRetries = 3,
+  signal?: AbortSignal
 ): Promise<number[]> {
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
+    if (signal?.aborted) throw new Error('Embedding aborted by caller.');
     try {
-      return await embedWithTokenCheck(client, config, text, taskType);
+      return await embedWithTokenCheck(client, config, text, taskType, signal);
     } catch (err) {
       if (err instanceof TokenLimitError) throw err; // never retry
 

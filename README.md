@@ -36,6 +36,17 @@ A floating chat widget in the bottom-right corner lets visitors ask questions ab
 - **Rate limiting**: PostgreSQL advisory locks, visitor IP hashed with `RATE_LIMIT_SECRET`, global daily Gemini budget
 - **Knowledge base**: Markdown files in `knowledge-base/` generated from `src/data/` (never drifts from portfolio content)
 
+### Mobile keyboard
+
+On a phone, Chrome keeps the page at its full height when the keyboard opens and only shrinks the visual viewport. The first mobile layout still reserved space for the round launcher and shortened the panel with `100dvh`, so the panel floated above the keyboard and the question field covered the message.
+
+`src/components/chatbot/ChatWidget.astro` now handles that in two ways:
+
+- The panel is a grid: header, scrolling conversation (`minmax(0, 1fr)`), input, then the disclaimer. The conversation can shrink, so the input stays below it.
+- On screens 640px and narrower, `placePanel()` runs when the field is focused and whenever `visualViewport` resizes or scrolls. If the keyboard is open (the layout viewport is at least 72px taller than the visible area), the panel is pinned to that visible area with an 8px margin. The class `is-keyboard` turns off the open/close transform, which otherwise keeps a fixed element tied to the full page. The launcher gets `is-obscured` until the keyboard closes.
+
+Opening the panel on a phone does not focus the field, so the keyboard stays down until the visitor taps the input. Desktop placement is unchanged.
+
 ### Setup — zero budget (free tier)
 
 #### 1. Prerequisites
@@ -257,7 +268,9 @@ The hero and the CV section link to that file, with the download attribute, only
 
 ## Deploy
 
-The site is published on Vercel at https://zaidrehman.vercel.app. The build command is `npm run build` and the output directory is `dist`.
+The site is published on Vercel at https://zaidrehman.vercel.app. The build command is `npm run vercel-build` and the output directory is `dist`.
+
+`npm run vercel-build` runs `astro build` first, then — on Production deployments only — runs `npm run rag:ingest -- --prune` to synchronize the Markdown knowledge base. Preview deployments build the site but skip ingest. Set the four required environment variables (`GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RATE_LIMIT_SECRET`) under Production in the Vercel project settings. If the Vercel project settings Build Command field is set explicitly it overrides `vercel.json`; clear it or set it to `npm run vercel-build`.
 
 `url` in `src/data/site.ts` is that public address. Place the CV PDF in `public/documents/` before a build if the download should be included. Because the PDF is gitignored, a deploy that builds only from git omits the file unless you copy it in during the build.
 

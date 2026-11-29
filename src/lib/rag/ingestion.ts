@@ -313,7 +313,15 @@ export async function pruneRemovedMarkdown(
   );
 
   for (const doc of toDelete) {
-    await supabase.from('documents').delete().eq('id', doc.id);
+    const { error: deleteError } = await supabase
+      .from('documents')
+      .delete()
+      .eq('id', doc.id);
+    if (deleteError) {
+      throw new Error(
+        `Prune delete failed for ${doc.document_key}: ${deleteError.message}`
+      );
+    }
     log('info', { msg: 'Pruned removed document', document_key: doc.document_key });
   }
 

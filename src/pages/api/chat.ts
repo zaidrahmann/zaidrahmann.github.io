@@ -97,9 +97,19 @@ async function checkRateLimit(
 
 // ── Main handler ──────────────────────────────────────────────────────────────
 
+// 45-second hard deadline for the entire chat request lifecycle.
+// The generation step already has its own 25 s timeout; this outer deadline
+// guards against slow retrieval + slow generation together.
+const CHAT_DEADLINE_MS = 45_000;
+
 export const POST: APIRoute = async ({ request }) => {
   const requestId = createRequestId();
   const startMs = Date.now();
+
+  // Application-level deadline — fires after 45 s regardless of step.
+  const deadlineController = new AbortController();
+  const deadlineTimer = setTimeout(() => deadlineController.abort(), CHAT_DEADLINE_MS);
+  const chatSignal = deadlineController.signal;
 
   // ── Method and content-type check ────────────────────────────────────────
   const contentType = request.headers.get('content-type') ?? '';
@@ -172,7 +182,7 @@ export const POST: APIRoute = async ({ request }) => {
   let retrievalResult: Awaited<ReturnType<typeof retrieve>>;
 
   try {
-    retrievalResult = await retrieve(supabase, gemini, config, question, categoryFilter);
+    retrievalResult = await retrieve(supabase, gemini, config, question, categoryFilter, chatSignal);
   } catch (err) {
     const msg = (err as Error).message;
     logError(requestId, 'retrieval', msg);
@@ -186,7 +196,7 @@ export const POST: APIRoute = async ({ request }) => {
   let modelAnswer: Awaited<ReturnType<typeof generate>>;
 
   try {
-    modelAnswer = await generate(gemini, config, question, retrievalResult);
+    modelAnswer = await generate(gemini, config, question, retrievalResult, chatSignal);
   } catch (err) {
     const msg = (err as Error).message;
     const isQuota =
@@ -205,6 +215,9 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const generationDurationMs = Date.now() - generationStart;
+
+  // Clear the deadline timer — we finished within the budget.
+  clearTimeout(deadlineTimer);
 
   // ── Build source references ───────────────────────────────────────────────
   const sources = buildSourceReferences(

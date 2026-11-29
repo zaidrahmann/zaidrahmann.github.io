@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "astro dev --port 8000",
     "build": "astro build",
+    "vercel-build": "tsx scripts/vercel-build.ts",
     "preview": "astro preview",
     "rag:sync-knowledge": "tsx scripts/sync-knowledge.ts",
     "rag:check-knowledge": "tsx scripts/check-knowledge.ts",

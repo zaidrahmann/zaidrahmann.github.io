@@ -10,11 +10,16 @@ export type EvidenceClass =
   | 'under-review' // submitted, not yet accepted; no DOI
   | 'in-progress'  // ongoing project; no completed results
   | 'interest'     // research themes Zaid is studying
-  | 'proposed';    // stated future directions only
+  | 'proposed'     // stated future directions only
+  | 'unspecified'; // PDF uploaded without explicit classification
 
 export type SourceKind = 'markdown' | 'pdf';
 
 export type IngestStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+export type JobKind    = 'ingest' | 'metadata' | 'purge';
+export type JobPurpose = 'embed' | 'verify';
+export type JobStatus  = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 // ── Document record ────────────────────────────────────────────────────────────
 
@@ -35,6 +40,37 @@ export interface DocumentRecord {
   page_count: number | null;
   embedding_model: string | null;
   embedding_dimensions: number | null;
+  created_at: string;
+  updated_at: string;
+  // PDF-specific columns (null for Markdown)
+  is_active?: boolean;
+  content_generation?: number;
+  metadata_revision?: number;
+  searchable_generation?: number | null;
+  chunks_metadata_revision?: number | null;
+  deleted_at?: string | null;
+  storage_bucket?: string | null;
+  storage_path_key?: string | null;
+  storage_etag?: string | null;
+  storage_version_id?: string | null;
+}
+
+export interface PdfIngestionJob {
+  id: number;
+  document_id: string;
+  job_kind: JobKind;
+  job_purpose: JobPurpose | null;
+  content_generation: number | null;
+  status: JobStatus;
+  failure_class: 'retryable' | 'permanent' | null;
+  attempts: number;
+  max_attempts: number;
+  lock_token: string | null;
+  locked_until: string | null;
+  next_attempt_at: string;
+  last_error: string | null;
+  target_metadata_revision: number | null;
+  applied_metadata_revision: number | null;
   created_at: string;
   updated_at: string;
 }
