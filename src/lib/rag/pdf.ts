@@ -25,7 +25,10 @@ import type { RagConfig } from './config.ts';
 import type { ChunkInput, DocumentRecord, EvidenceClass } from './types.ts';
 import { packPdfPages, hashContent, type PdfPage } from './chunking.ts';
 import { embedWithRetry } from './embeddings.ts';
+import { extractPdfPages } from './pdf-extract.ts';
 import { log } from './logging.ts';
+
+export { extractPdfPages } from './pdf-extract.ts';
 
 const PDF_MAGIC = '%PDF';
 const MIN_EXTRACTED_CHARS = 100; // below this → likely scanned, needs OCR
@@ -62,43 +65,6 @@ export function validatePdfFile(
   }
 
   return { valid: true };
-}
-
-// ── Text extraction ───────────────────────────────────────────────────────────
-
-export async function extractPdfPages(filePath: string): Promise<PdfPage[]> {
-  // Dynamically import unpdf to keep it out of Vercel serverless bundles
-  const { extractText } = await import('unpdf');
-
-  const buffer = readFileSync(filePath);
-
-  let result: { text: string; numpages?: number } | undefined;
-  try {
-    // unpdf API: extractText(buffer, { mergePages: false }) returns per-page text
-    // Fall back to string-only result if per-page is not available
-    result = await (extractText as (b: Uint8Array, opts?: { mergePages?: boolean }) => Promise<{ text: string; numpages?: number }>)(
-      new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
-      { mergePages: false }
-    );
-  } catch (err) {
-    throw new Error(`PDF text extraction failed: ${(err as Error).message}`);
-  }
-
-  if (!result || !result.text) {
-    throw new Error('PDF extraction returned no text.');
-  }
-
-  // If the API returns a single string (merged), split by form feed or just one page
-  const rawText = result.text;
-
-  // Pages may be separated by form-feed (\f) in some unpdf versions
-  const pageTexts = rawText.includes('\f')
-    ? rawText.split('\f')
-    : [rawText];
-
-  return pageTexts
-    .map((text, i) => ({ pageNumber: i + 1, text: text.trim() }))
-    .filter((p) => p.text.length > 0);
 }
 
 // ── Upload to Supabase Storage ─────────────────────────────────────────────────

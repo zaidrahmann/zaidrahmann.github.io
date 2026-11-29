@@ -24,7 +24,7 @@ import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleGenAI } from '@google/genai';
 import type { RagConfig } from './config.ts';
-import { extractPdfPages } from './pdf.ts';
+import { classifyIngestError, extractPdfPages } from './pdf-extract.ts';
 import { packPdfPages, hashContent } from './chunking.ts';
 import { embedWithRetry } from './embeddings.ts';
 import { log } from './logging.ts';
@@ -131,23 +131,27 @@ export async function processPdfJob(
 
     throw new Error(`Unknown job_kind: ${job.job_kind}`);
   } catch (err) {
-    const msg = (err as Error).message ?? String(err);
-    log('warn', { message: `[pdf-jobs] Job ${jobId} caught unexpected error: ${msg}` });
+    const classified = classifyIngestError(err, 'ingest');
+    log('warn', { message: `[pdf-jobs] Job ${jobId} caught unexpected error: ${classified.message}` });
 
-    // Best-effort failure record.
     try {
       await supabase.rpc('fail_pdf_job', {
         p_job_id:    jobId,
         p_lock_token: jobToken,
-        p_error:     msg,
-        p_permanent: false,
-        p_backoff_secs: 60,
+        p_error:     classified.message,
+        p_permanent: classified.permanent,
+        p_backoff_secs: classified.permanent ? 0 : 60,
       });
     } catch (innerErr) {
       log('warn', { message: `[pdf-jobs] fail_pdf_job also threw: ${(innerErr as Error).message}` });
     }
 
-    return { jobId, documentKey: job.document_key, outcome: 'failed', error: msg };
+    return {
+      jobId,
+      documentKey: job.document_key,
+      outcome: classified.permanent ? 'permanent' : 'failed',
+      error: classified.message,
+    };
   }
 }
 
@@ -328,12 +332,19 @@ async function processIngestJob(
     try {
       pages = await extractPdfPages(tmpPath);
     } catch (err) {
-      const msg = `Extraction failed: ${(err as Error).message}`;
+      const classified = classifyIngestError(err, 'extract');
       await supabase.rpc('fail_pdf_job', {
         p_job_id: job.job_id, p_lock_token: job.lock_token,
-        p_error: msg, p_permanent: true, p_backoff_secs: 0,
+        p_error: classified.message,
+        p_permanent: classified.permanent,
+        p_backoff_secs: classified.permanent ? 0 : 60,
       });
-      return { jobId: job.job_id, documentKey: job.document_key, outcome: 'permanent', error: msg };
+      return {
+        jobId: job.job_id,
+        documentKey: job.document_key,
+        outcome: classified.permanent ? 'permanent' : 'failed',
+        error: classified.message,
+      };
     }
 
     // Hard limits on extracted content.
@@ -416,13 +427,29 @@ async function processIngestJob(
         // Resume: reuse already-embedded staging row.
         embedding = existing.embedding as unknown as number[];
       } else {
-        // Embed via Gemini.
-        embedding = await embedWithRetry(
-          gemini,
-          config,
-          chunk.content,
-          'RETRIEVAL_DOCUMENT'
-        );
+        try {
+          embedding = await embedWithRetry(
+            gemini,
+            config,
+            chunk.content,
+            'RETRIEVAL_DOCUMENT'
+          );
+        } catch (err) {
+          const classified = classifyIngestError(err, 'embed');
+          await supabase.rpc('fail_pdf_job', {
+            p_job_id: job.job_id,
+            p_lock_token: job.lock_token,
+            p_error: classified.message,
+            p_permanent: classified.permanent,
+            p_backoff_secs: classified.permanent ? 0 : 60,
+          });
+          return {
+            jobId: job.job_id,
+            documentKey: job.document_key,
+            outcome: classified.permanent ? 'permanent' : 'failed',
+            error: classified.message,
+          };
+        }
 
         // Checkpoint to staging.
         const { data: ckOk } = await supabase.rpc('checkpoint_pdf_staging', {

@@ -11,10 +11,11 @@
  *   npm run rag:pdf -- delete <document-key>
  *   npm run rag:pdf -- list
  *   npm run rag:pdf -- dry-run <path/to/file.pdf>
+ *   npm run rag:pdf -- requeue <document-key>
  *
  * Prerequisites:
  *   - .env.local populated
- *   - SQL migrations 001–006 applied
+ *   - SQL migrations 001–007 applied
  *   - Private Supabase Storage bucket 'portfolio-documents' created
  *
  * Notes:
@@ -26,6 +27,9 @@
  *     propagation job.
  *   - delete: Removes the storage object; the trigger tombstones the document
  *     row and queues a purge job for old chunks.
+ *   - requeue: Puts the current generation's permanent ingest failure back
+ *     on the queue. It does not create another job or change the generation.
+ *     Deploy the extraction fix before running it, or the worker fails again.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -442,6 +446,39 @@ async function cmdList(): Promise<void> {
   console.log('');
 }
 
+// ── requeue ────────────────────────────────────────────────────────────────────
+// Requires migration 007. Reuses the failed job row for the current generation.
+
+async function cmdRequeue(documentKey: string): Promise<void> {
+  const config = getRagConfig();
+  await probeConnection(config);
+  const supabase = getSupabaseClient(config);
+
+  const { data, error } = await supabase.rpc('requeue_pdf_failed_job', {
+    p_document_key: documentKey,
+  });
+
+  if (error) {
+    console.error(`Requeue failed: ${error.message}`);
+    process.exit(1);
+  }
+
+  const row = (data as Array<{
+    job_id: number;
+    content_generation: number;
+    previous_error: string | null;
+  }> | null)?.[0];
+
+  if (!row) {
+    console.error('Requeue returned no job.');
+    process.exit(1);
+  }
+
+  console.log(`  Queued job ${row.job_id} again on generation ${row.content_generation}.`);
+  console.log('  content_generation was not changed.');
+  console.log(`  Previous error: ${row.previous_error ?? '(none)'}`);
+}
+
 // ── dry-run ────────────────────────────────────────────────────────────────────
 
 async function cmdDryRun(filePath: string): Promise<void> {
@@ -500,7 +537,11 @@ switch (command) {
     if (!arg) { console.error('Usage: dry-run <file.pdf>'); process.exit(1); }
     cmdDryRun(arg).catch((err) => { console.error(err.message); process.exit(1); });
     break;
+  case 'requeue':
+    if (!arg) { console.error('Usage: requeue <document-key>'); process.exit(1); }
+    cmdRequeue(arg).catch((err) => { console.error(err.message); process.exit(1); });
+    break;
   default:
-    console.log('Commands: upload, process, reprocess, metadata, delete, list, dry-run');
+    console.log('Commands: upload, process, reprocess, metadata, delete, list, dry-run, requeue');
     process.exit(1);
 }

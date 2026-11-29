@@ -954,7 +954,7 @@ BEGIN
 
   IF v_worker_url IS NULL OR v_bearer IS NULL THEN RETURN; END IF;
 
-  PERFORM extensions.net.http_post(
+  PERFORM net.http_post(
     url     := v_worker_url,
     headers := jsonb_build_object(
                  'Content-Type',  'application/json',
@@ -1427,7 +1427,7 @@ BEGIN
     IF v_doc_id IS NULL THEN RETURN COALESCE(NEW, OLD); END IF;
 
     -- Tombstone + purge job in one advisory-locked block.
-    PERFORM public.pg_advisory_xact_lock(hashtext(
+    PERFORM pg_catalog.pg_advisory_xact_lock(hashtext(
       (SELECT document_key FROM public.documents WHERE id = v_doc_id)
     )::bigint);
 
@@ -1507,9 +1507,8 @@ BEGIN
         is_active          = true,
         deleted_at         = NULL,
         updated_at         = now()
-  RETURNING id, storage_etag,
-            (SELECT size FROM public.pdf_ingestion_jobs LIMIT 0)::bigint  -- placeholder
-  INTO v_doc_id, v_stored_etag, v_stored_size;
+  RETURNING id, storage_etag
+  INTO v_doc_id, v_stored_etag;
 
   -- Re-read document for further comparisons.
   SELECT d.id, d.storage_etag, d.storage_path_key, d.document_key
@@ -1553,7 +1552,7 @@ BEGIN
 
   ELSIF TG_OP = 'UPDATE' AND v_etag_changed THEN
     -- New eTag: increment generation, embed job.
-    PERFORM public.pg_advisory_xact_lock(hashtext(v_doc_key)::bigint);
+    PERFORM pg_catalog.pg_advisory_xact_lock(hashtext(v_doc_key)::bigint);
 
     UPDATE public.documents
     SET    content_generation  = content_generation + 1,
@@ -1604,7 +1603,7 @@ BEGIN
     FROM   vault.decrypted_secrets WHERE name = 'pdf_ingest_webhook_secret';
 
     IF v_worker_url IS NOT NULL AND v_bearer IS NOT NULL THEN
-      PERFORM extensions.net.http_post(
+      PERFORM net.http_post(
         url     := v_worker_url,
         headers := jsonb_build_object(
                      'Content-Type',  'application/json',
