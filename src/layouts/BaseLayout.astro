@@ -1,0 +1,62 @@
+---
+import "../styles/global.css";
+import { profiles, site } from "../data/site";
+import ChatWidget from "../components/chatbot/ChatWidget.astro";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const title = Astro.props.title ?? site.title;
+const description = Astro.props.description ?? site.description;
+const canonical = site.url ? new URL("/", site.url).href : "";
+
+const person = {
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: site.name,
+  jobTitle: "Research Assistant",
+  email: `mailto:${site.email}`,
+  affiliation: {
+    "@type": "CollegeOrUniversity",
+    name: "Chittagong University of Engineering and Technology",
+  },
+  alumniOf: {
+    "@type": "CollegeOrUniversity",
+    name: "BRAC University",
+  },
+  sameAs: profiles.map((profile) => profile.href),
+  ...(canonical ? { url: canonical } : {}),
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={site.name} />
+    <meta name="theme-color" content="#f7f4ef" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="profile" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="profile:first_name" content="Zaid" />
+    <meta property="profile:last_name" content="Rehman" />
+    {canonical && <meta property="og:url" content={canonical} />}
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <script type="application/ld+json" set:html={JSON.stringify(person)} />
+  </head>
+  <body>
+    <a class="skip-link" href="#top">Skip to content</a>
+    <slot />
+    <ChatWidget />
+  </body>
+</html>

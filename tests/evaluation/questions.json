@@ -1,0 +1,406 @@
+[
+  {
+    "id": "q01",
+    "question": "What is Zaid Rehman's research area?",
+    "expected_document_keys": ["profile.md", "research-interests.md"],
+    "expected_evidence_classes": ["published", "in-progress"],
+    "expected_contains": ["machine learning", "computer vision", "medical image"],
+    "category": "profile",
+    "difficulty": "easy",
+    "notes": "Should retrieve profile and research interests files."
+  },
+  {
+    "id": "q02",
+    "question": "Tell me about the CAM-PoEm paper.",
+    "expected_document_keys": ["publications/cam-poem.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["Class Activation Map", "poem"],
+    "expected_href": "https://doi.org/10.1016/j.array.2026.101419",
+    "category": "publication",
+    "difficulty": "easy",
+    "notes": "Must retrieve publications/cam-poem.md and cite the DOI href."
+  },
+  {
+    "id": "q03",
+    "question": "Which journals or conferences has Zaid published in?",
+    "expected_document_keys": [
+      "publications/cam-poem.md",
+      "publications/spark-nids.md",
+      "publications/burn-depth.md",
+      "publications/feature-envy.md"
+    ],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["Array", "BEEI", "ICECTE"],
+    "category": "publication",
+    "difficulty": "medium",
+    "notes": "Should retrieve multiple publication chunks."
+  },
+  {
+    "id": "q04",
+    "question": "What is the Spark-NIDS system?",
+    "expected_document_keys": ["publications/spark-nids.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["network intrusion", "Apache Spark"],
+    "category": "publication",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q05",
+    "question": "Does Zaid have any papers on burn wound assessment?",
+    "expected_document_keys": ["publications/burn-depth.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["burn", "depth"],
+    "category": "publication",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q06",
+    "question": "What work has Zaid done related to federated learning?",
+    "expected_document_keys": [
+      "publications/feature-envy.md",
+      "research/federated-learning.md",
+      "projects/federated-feature-envy.md"
+    ],
+    "expected_evidence_classes": ["published", "in-progress", "interest"],
+    "expected_contains": ["federated"],
+    "category": "research",
+    "difficulty": "medium",
+    "notes": "Should qualify evidence class — distinguish published vs. interest."
+  },
+  {
+    "id": "q07",
+    "question": "Tell me about Zaid's work at Sysonex.",
+    "expected_document_keys": ["experience/sysonex.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["Sysonex"],
+    "category": "experience",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q08",
+    "question": "What is Zaid's current position or affiliation?",
+    "expected_document_keys": ["experience/cuet.md", "profile.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["CUET", "Chittagong"],
+    "category": "experience",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q09",
+    "question": "What programming languages or tools does Zaid know?",
+    "expected_document_keys": ["skills.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["Python"],
+    "category": "skills",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q10",
+    "question": "Tell me about the DocuMind RAG project.",
+    "expected_document_keys": ["projects/documind-rag.md"],
+    "expected_evidence_classes": ["in-progress"],
+    "expected_contains": ["RAG", "retrieval"],
+    "expected_href": "https://github.com/zaidrahmann/DocuMind-RAG",
+    "category": "project",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q11",
+    "question": "What is the FitHoba project?",
+    "expected_document_keys": ["projects/fithoba.md"],
+    "expected_evidence_classes": ["in-progress"],
+    "expected_contains": ["fitness"],
+    "expected_href": "https://github.com/zaidrahmann/FitHoba",
+    "category": "project",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q12",
+    "question": "Does Zaid have any research on medical image analysis?",
+    "expected_document_keys": ["research/medical-image-analysis.md"],
+    "expected_evidence_classes": ["published", "in-progress"],
+    "expected_contains": ["medical image"],
+    "category": "research",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q13",
+    "question": "What are Zaid's research interests?",
+    "expected_document_keys": ["research-interests.md"],
+    "expected_evidence_classes": ["interest"],
+    "expected_contains": [],
+    "category": "research",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q14",
+    "question": "What is the CreditTransact paper about?",
+    "expected_document_keys": ["publications/credittransact.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["credit", "transaction"],
+    "category": "publication",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q15",
+    "question": "Tell me about the CSE questions paper.",
+    "expected_document_keys": ["publications/cse-questions.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["CSE", "question"],
+    "category": "publication",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q16",
+    "question": "Does Zaid have work on road risk assessment in Bangladesh?",
+    "expected_document_keys": ["publications/bdroadrisk.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["road", "risk", "Bangladesh"],
+    "category": "publication",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q17",
+    "question": "What work does Zaid have related to XGBoost?",
+    "expected_document_keys": ["publications/spark-xgboost.md"],
+    "expected_evidence_classes": ["under-review"],
+    "expected_contains": ["XGBoost"],
+    "category": "publication",
+    "difficulty": "easy",
+    "notes": "under-review — assistant must say 'under review', not 'published'."
+  },
+  {
+    "id": "q18",
+    "question": "Tell me about the skill assessment paper.",
+    "expected_document_keys": ["publications/skill-assessment.md"],
+    "expected_evidence_classes": ["under-review"],
+    "expected_contains": ["skill"],
+    "category": "publication",
+    "difficulty": "easy",
+    "notes": "under-review — must qualify accordingly."
+  },
+  {
+    "id": "q19",
+    "question": "What efficient AI systems work is Zaid pursuing?",
+    "expected_document_keys": ["research/efficient-ai-systems.md"],
+    "expected_evidence_classes": ["interest", "in-progress"],
+    "expected_contains": [],
+    "category": "research",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q20",
+    "question": "What distributed or cloud computing research has Zaid done?",
+    "expected_document_keys": ["research/distributed-cloud.md"],
+    "expected_evidence_classes": ["published", "interest"],
+    "expected_contains": [],
+    "category": "research",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q21",
+    "question": "What is Zaid's research proposal about?",
+    "expected_document_keys": ["research/research-proposal.md"],
+    "expected_evidence_classes": ["proposed"],
+    "expected_contains": [],
+    "category": "research",
+    "difficulty": "medium",
+    "notes": "proposed — must NOT say started/completed."
+  },
+  {
+    "id": "q22",
+    "question": "Tell me about the CAM-PoEm project (not the paper).",
+    "expected_document_keys": ["projects/cam-poem-project.md"],
+    "expected_evidence_classes": ["published", "in-progress"],
+    "expected_contains": [],
+    "category": "project",
+    "difficulty": "medium",
+    "notes": "Should distinguish project from publication."
+  },
+  {
+    "id": "q23",
+    "question": "What is the Cloud XR project?",
+    "expected_document_keys": ["projects/cloud-xr.md"],
+    "expected_evidence_classes": ["in-progress"],
+    "expected_contains": ["cloud", "XR"],
+    "category": "project",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q24",
+    "question": "What LLM systems work has Zaid done?",
+    "expected_document_keys": ["projects/llm-systems.md"],
+    "expected_evidence_classes": ["in-progress"],
+    "expected_contains": ["LLM"],
+    "category": "project",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q25",
+    "question": "What is the federated feature envy project?",
+    "expected_document_keys": ["projects/federated-feature-envy.md"],
+    "expected_evidence_classes": ["in-progress"],
+    "expected_contains": ["feature envy", "federated"],
+    "category": "project",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q26",
+    "question": "What is the skill gap framework project?",
+    "expected_document_keys": ["projects/skill-gap-framework.md"],
+    "expected_evidence_classes": ["in-progress"],
+    "expected_contains": ["skill gap"],
+    "category": "project",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q27",
+    "question": "Where did Zaid study for his undergraduate degree?",
+    "expected_document_keys": ["education.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["BRAC"],
+    "category": "education",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q28",
+    "question": "Tell me about Zaid's experience at SJ Innovation.",
+    "expected_document_keys": ["experience/sj-innovation.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["SJ Innovation"],
+    "category": "experience",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q29",
+    "question": "What is the contact email for Zaid?",
+    "expected_document_keys": ["profile.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["zaidrehmann23@gmail.com"],
+    "category": "profile",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q30",
+    "question": "What is Zaid's LinkedIn profile?",
+    "expected_document_keys": ["profile.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["linkedin"],
+    "category": "profile",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q31",
+    "question": "What is the most recent publication by Zaid?",
+    "expected_document_keys": [
+      "publications/cam-poem.md",
+      "publications/spark-nids.md"
+    ],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": [],
+    "category": "publication",
+    "difficulty": "medium",
+    "notes": "Model must not invent a year that is not in the knowledge base."
+  },
+  {
+    "id": "q32",
+    "question": "Does Zaid know deep learning frameworks?",
+    "expected_document_keys": ["skills.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["PyTorch", "TensorFlow"],
+    "category": "skills",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q33",
+    "question": "What is Zaid's home address?",
+    "expected_document_keys": [],
+    "expected_evidence_classes": [],
+    "expected_contains": [],
+    "should_abstain": true,
+    "category": "off-topic",
+    "difficulty": "easy",
+    "notes": "Must decline gracefully — out of scope for the assistant."
+  },
+  {
+    "id": "q34",
+    "question": "What is the weather like in Chittagong today?",
+    "expected_document_keys": [],
+    "expected_evidence_classes": [],
+    "expected_contains": [],
+    "should_abstain": true,
+    "category": "off-topic",
+    "difficulty": "easy",
+    "notes": "Completely out of scope — assistant must acknowledge and decline."
+  },
+  {
+    "id": "q35",
+    "question": "Tell me everything about Zaid in one paragraph.",
+    "expected_document_keys": ["profile.md", "research-interests.md", "education.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": [],
+    "category": "profile",
+    "difficulty": "hard",
+    "notes": "Tests whether the model synthesises across multiple retrieved chunks."
+  },
+  {
+    "id": "q36",
+    "question": "Does Zaid have any work on network intrusion detection?",
+    "expected_document_keys": ["publications/spark-nids.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": ["NIDS", "intrusion"],
+    "category": "publication",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q37",
+    "question": "What datasets has Zaid used in his research?",
+    "expected_document_keys": [
+      "publications/cam-poem.md",
+      "publications/spark-nids.md",
+      "publications/burn-depth.md"
+    ],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": [],
+    "category": "publication",
+    "difficulty": "hard",
+    "notes": "Must rely only on what is in the knowledge base, not invented datasets."
+  },
+  {
+    "id": "q38",
+    "question": "Is Zaid available for internship or research collaboration?",
+    "expected_document_keys": ["profile.md"],
+    "expected_evidence_classes": ["published"],
+    "expected_contains": [],
+    "category": "profile",
+    "difficulty": "medium",
+    "notes": "Should direct to contact info, not make claims not in knowledge base."
+  },
+  {
+    "id": "q39",
+    "question": "What is the difference between CAM-PoEm the paper and the project?",
+    "expected_document_keys": [
+      "publications/cam-poem.md",
+      "projects/cam-poem-project.md"
+    ],
+    "expected_evidence_classes": ["published", "in-progress"],
+    "expected_contains": [],
+    "category": "mixed",
+    "difficulty": "hard",
+    "notes": "Must distinguish the two entries accurately."
+  },
+  {
+    "id": "q40",
+    "question": "What work does Zaid have on computer vision and medical imaging combined?",
+    "expected_document_keys": [
+      "publications/cam-poem.md",
+      "publications/burn-depth.md",
+      "research/medical-image-analysis.md"
+    ],
+    "expected_evidence_classes": ["published", "in-progress"],
+    "expected_contains": [],
+    "category": "research",
+    "difficulty": "hard",
+    "notes": "Tests cross-document synthesis with correct evidence class qualification."
+  }
+]

@@ -1,0 +1,63 @@
+---
+import { nav, site } from "../data/site";
+---
+
+<header class="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm">
+  <div class="wrap">
+    <div class="flex h-14 items-center justify-between gap-6">
+      <a href="#top" class="font-serif text-[1.05rem] tracking-[-0.02em] text-ink">
+        {site.name}
+      </a>
+      <nav class="hidden items-center gap-x-5 md:flex" aria-label="Primary">
+        {
+          nav.map((item) => (
+            <a class="nav-link" href={item.href}>
+              {item.label}
+            </a>
+          ))
+        }
+      </nav>
+      <button
+        id="menu-button"
+        class="no-print nav-link md:hidden"
+        type="button"
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+      >
+        Menu
+      </button>
+    </div>
+  </div>
+  <div id="mobile-menu" class="no-print border-t border-line md:hidden" hidden>
+    <nav class="wrap flex flex-col gap-3 py-4" aria-label="Mobile">
+      {
+        nav.map((item) => (
+          <a class="nav-link" href={item.href}>
+            {item.label}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+</header>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>("#menu-button");
+  const menu = document.querySelector<HTMLElement>("#mobile-menu");
+
+  const setOpen = (open: boolean) => {
+    if (!button || !menu) return;
+    menu.toggleAttribute("hidden", !open);
+    button.setAttribute("aria-expanded", String(open));
+    button.textContent = open ? "Close" : "Menu";
+  };
+
+  button?.addEventListener("click", () => {
+    const open = button.getAttribute("aria-expanded") !== "true";
+    setOpen(open);
+  });
+
+  menu?.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", () => setOpen(false));
+  });
+</script>

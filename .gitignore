@@ -1,0 +1,20 @@
+# dependencies and build
+node_modules/
+dist/
+.astro/
+.vercel/
+
+# local environment — keep all secret files out of git
+.env
+.env.*
+# but allow the placeholder example file to be committed
+!.env.example
+
+# curriculum vitae — keep the PDF out of git
+Zaid_Rehman_CV.pdf
+public/documents/*.pdf
+
+# editor and OS
+.DS_Store
+Thumbs.db
+*.log

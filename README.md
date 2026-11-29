@@ -1,0 +1,266 @@
+# Zaid Rehman — academic site
+
+A single-page academic portfolio with an AI-powered RAG (Retrieval-Augmented Generation) chat assistant. The stack is Astro + TypeScript + Tailwind CSS + Supabase pgvector + Gemini API. Content lives in `src/data` so the page components do not need to change for ordinary updates.
+
+## Install
+
+```bash
+npm install
+```
+
+## Development
+
+```bash
+npm run dev
+```
+
+The site is served at `http://localhost:8000`.
+
+## Production build
+
+```bash
+npm run build
+npm run preview
+```
+
+The static site is written to `dist/`.
+
+---
+
+## RAG Chat Assistant
+
+A floating chat widget in the bottom-right corner lets visitors ask questions about Zaid's research, publications, projects, and academic background. It uses:
+
+- **Retrieval**: Supabase PostgreSQL + pgvector (cosine similarity search, 768-dimensional `gemini-embedding-001` embeddings)
+- **Generation**: Gemini `gemini-3.5-flash-lite` (free tier) with structured JSON output
+- **Rate limiting**: PostgreSQL advisory locks, visitor IP hashed with `RATE_LIMIT_SECRET`, global daily Gemini budget
+- **Knowledge base**: Markdown files in `knowledge-base/` generated from `src/data/` (never drifts from portfolio content)
+
+### Setup — zero budget (free tier)
+
+#### 1. Prerequisites
+
+- Node ≥ 20.12 (uses `process.loadEnvFile`)
+- A [Supabase](https://supabase.com) project (free plan)
+- A [Google AI Studio](https://aistudio.google.com) API key (free tier)
+- A [Vercel](https://vercel.com) account (Hobby plan)
+
+#### 2. Environment variables
+
+```bash
+cp .env.example .env.local
+```
+
+Edit `.env.local` and fill in:
+
+| Variable | Where to find it |
+|---|---|
+| `GEMINI_API_KEY` | Google AI Studio → API Keys |
+| `SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
+| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → `sb_secret_...` |
+| `RATE_LIMIT_SECRET` | Any random 32+ character string (e.g. `openssl rand -hex 32`) |
+
+Leave all other variables at their defaults for the first run.
+
+> **Security**: Never prefix `SUPABASE_SECRET_KEY` with `PUBLIC_`. Never commit `.env.local`. Only `.env.example` is committed.
+
+#### 3. Apply SQL migrations
+
+In the Supabase SQL editor, run each file in order:
+
+```
+supabase/migrations/001_enable_pgvector.sql
+supabase/migrations/002_create_documents_and_chunks.sql
+supabase/migrations/003_replace_document_chunks.sql
+supabase/migrations/004_create_similarity_search.sql
+supabase/migrations/005_create_rate_limits.sql
+```
+
+#### 4. Sync and ingest the knowledge base
+
+```bash
+# Generate Markdown from src/data/ (run this whenever src/data changes)
+npm run rag:sync-knowledge
+
+# Check for drift between src/data and knowledge-base/
+npm run rag:check-knowledge
+
+# Dry run — see what would be ingested (no API calls)
+npm run rag:ingest:dry
+
+# Ingest all changed files into Supabase
+npm run rag:ingest
+```
+
+The first ingest embeds every file and writes chunks to Supabase. Subsequent runs skip unchanged files (hash comparison).
+
+#### 5. Deploy to Vercel
+
+Add all variables from `.env.local` to Vercel → Project Settings → Environment Variables.
+
+The `/api/chat` endpoint uses `export const prerender = false` — it is the only server-rendered route. All other pages remain fully static.
+
+---
+
+## Keeping the knowledge base in sync
+
+`src/data/` is the authoritative source. After every content edit:
+
+```bash
+npm run rag:sync-knowledge   # update knowledge-base/ front matter
+npm run rag:check-knowledge  # CI-style drift check (exits 1 on mismatch)
+npm run rag:ingest           # re-embed changed files
+```
+
+The sync script updates only structured front matter fields (`category`, `evidence_class`, `record_id`, `href`). Body text in `knowledge-base/*.md` files is authoritative and is never overwritten.
+
+---
+
+## PDF ingestion (optional)
+
+Upload a PDF and ingest it as a citable document:
+
+```bash
+# Validate and preview (no uploads, no API calls)
+npm run rag:pdf -- dry-run path/to/paper.pdf
+
+# Upload to Supabase Storage and register
+npm run rag:pdf -- upload path/to/paper.pdf --title "My Paper" --category publication
+
+# Embed and index (after upload)
+npm run rag:pdf -- process "pdf/<uuid>/paper.pdf"
+
+# Re-embed with updated content (preserves previous version on failure)
+npm run rag:pdf -- reprocess "pdf/<uuid>/paper.pdf"
+
+# List all PDF documents
+npm run rag:pdf -- list
+
+# Delete a PDF document and its chunks
+npm run rag:pdf -- delete "pdf/<uuid>/paper.pdf"
+```
+
+> **Note**: Signed PDF URLs expose private storage objects. Do not upload confidential files.
+
+---
+
+## Evaluation
+
+Run the labeled evaluation against ~40 questions:
+
+```bash
+npm run rag:eval
+```
+
+Output: a summary table + `tests/evaluation/report-YYYY-MM-DD.json`.
+
+Sweep the similarity threshold to tune retrieval:
+
+```bash
+npm run rag:eval -- --threshold 0.35
+npm run rag:eval -- --threshold 0.40
+```
+
+> **Important**: Metric scores do not prove factual correctness. Always manually review model answers for invented facts, especially for `under-review`, `in-progress`, `interest`, and `proposed` evidence classes.
+
+Test rate limiting atomicity with concurrent requests:
+
+```bash
+npm run rag:test-ratelimit
+```
+
+---
+
+## Unit tests
+
+```bash
+npm test
+```
+
+Tests cover: chunking (token estimation, hash, front matter, pack logic), validation (question, model answer, chat request), source reference building (URL safety, deduplication, trusted hrefs), and answer JSON parsing (code fence stripping, edge cases).
+
+---
+
+## Changing the embedding model
+
+> **Warning**: This is a breaking change. All existing embeddings become incompatible.
+
+1. Confirm the new model outputs 768-dimensional vectors (or write a SQL migration to change `vector(768)` to `vector(N)`).
+2. Update `GEMINI_EMBEDDING_MODEL` in `.env.local` and Vercel.
+3. Run `npm run rag:ingest` — this re-embeds all files because the model metadata no longer matches.
+
+Changing dimensions requires a SQL migration (drop and recreate the `knowledge_chunks` table with a new `vector(N)` column). `npm run rag:reembed` exits early with instructions.
+
+---
+
+## Rate limiting
+
+Limits are enforced atomically in PostgreSQL (advisory locks). The defaults are conservative:
+
+| Variable | Default | Description |
+|---|---|---|
+| `RATE_LIMIT_MAX_REQUESTS` | 10 | Requests per visitor per window |
+| `RATE_LIMIT_WINDOW_SECONDS` | 600 | Window size (10 minutes) |
+| `GLOBAL_RATE_LIMIT_MAX_REQUESTS` | 50 | Total requests across all visitors per day |
+| `GLOBAL_RATE_LIMIT_WINDOW_SECONDS` | 86400 | Global window (24 hours) |
+
+Visitor IPs are hashed with `RATE_LIMIT_SECRET` and never stored in raw form. The endpoint reads **only** `x-vercel-forwarded-for` (Vercel's trusted header) and never falls back to other IP headers.
+
+## Update personal information
+
+Edit `src/data/site.ts`.
+
+- Name, role, introduction, and biography
+- Email
+- Portrait paths (`portraits`)
+- Public site URL (`url`), used for the canonical link and Open Graph URL
+- Profile links in the `profiles` array
+- Navigation labels in the `nav` array
+
+## Update publications
+
+Edit `src/data/publications.ts`. Add an object to the `publications` array. Journal articles, conference papers, and manuscripts under review are grouped automatically.
+
+For each paper, set:
+
+- `title`, `authors`, `venue`, `year`
+- `kind`: `"journal"` or `"conference"`
+- `status`: `"published"`, `"accepted"`, or `"under-review"`
+- `href` and `hrefLabel` when a DOI or article page exists
+- `pages` only when you have confirmed proceedings pages
+- `results` only for numbers that belong to that paper
+
+Leave `href` unset when a manuscript has no public link. The page will not render a dead link.
+
+Research themes, experience, projects, and education are the same kind of edit:
+
+- `src/data/research.ts`
+- `src/data/experience.ts`
+- `src/data/projects.ts`
+- `src/data/education.ts`
+- `src/data/news.ts` — dated notes, newest first. A `parts` entry with `href` becomes a link.
+
+For a project, add a `links` entry only when the URL is real. Use `note` for work that has no public repository.
+
+## Replace the portraits
+
+The hero cycles through the photographs listed in `portraits` inside `src/data/site.ts`. The files live in `public/images/portraits/`.
+
+To change them, replace or add image files in that folder and edit the `portraits` array. The first entry is the photograph shown on load.
+
+## Add or replace the CV
+
+1. Put the PDF at `public/documents/Zaid_Rehman_CV.pdf`.
+2. Restart the dev server, or run a new production build.
+
+The hero and the CV section link to that file, with the download attribute, only when the file is present at server start. The filename is gitignored (`Zaid_Rehman_CV.pdf` and `public/documents/*.pdf`), so the PDF stays on your machine and is not committed. Copy it into `public/documents/` again on any machine that should serve the download, including before a production build.
+
+## Deploy
+
+The site is published on Vercel at https://zaidrehman.vercel.app. The build command is `npm run build` and the output directory is `dist`.
+
+`url` in `src/data/site.ts` is that public address. Place the CV PDF in `public/documents/` before a build if the download should be included. Because the PDF is gitignored, a deploy that builds only from git omits the file unless you copy it in during the build.
+
+## Publication notes
+
+Author lists, titles, venues, and page ranges for the published papers were checked against Crossref or the journal page. The Bulletin of Electrical Engineering and Informatics article is linked from the journal site; a volume and DOI were not added because they were not on that record. The two “under review” manuscripts are listed as they appear on the CV and have no DOI.

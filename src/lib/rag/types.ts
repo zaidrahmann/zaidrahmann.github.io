@@ -1,0 +1,146 @@
+/**
+ * Shared TypeScript types for the RAG system.
+ * No runtime dependencies — safe to import from anywhere.
+ */
+
+// ── Evidence class ────────────────────────────────────────────────────────────
+
+export type EvidenceClass =
+  | 'published'    // peer-reviewed, accepted or published
+  | 'under-review' // submitted, not yet accepted; no DOI
+  | 'in-progress'  // ongoing project; no completed results
+  | 'interest'     // research themes Zaid is studying
+  | 'proposed';    // stated future directions only
+
+export type SourceKind = 'markdown' | 'pdf';
+
+export type IngestStatus = 'pending' | 'processing' | 'completed' | 'failed';
+
+// ── Document record ────────────────────────────────────────────────────────────
+
+export interface DocumentRecord {
+  id: string;
+  document_key: string;
+  title: string;
+  filename: string;
+  storage_path: string | null;
+  source_kind: SourceKind;
+  category: string;
+  description: string | null;
+  evidence_class: EvidenceClass;
+  active_content_hash: string | null;
+  ingest_status: IngestStatus;
+  ingest_error: string | null;
+  file_size: number | null;
+  page_count: number | null;
+  embedding_model: string | null;
+  embedding_dimensions: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// ── Chunk types ────────────────────────────────────────────────────────────────
+
+/** Metadata attached to every chunk from a document. */
+export interface ChunkMeta {
+  document_key: string;
+  title: string;
+  category: string;
+  source_kind: SourceKind;
+  evidence_class: EvidenceClass;
+}
+
+/** A chunk ready for embedding (no vector yet). */
+export interface ChunkInput extends ChunkMeta {
+  chunk_index: number;
+  content: string;
+  heading: string | null;
+  page_start: number | null;
+  page_end: number | null;
+  metadata: Record<string, unknown>;
+  content_hash: string;
+}
+
+/** A chunk with an embedding, ready to store in Supabase. */
+export interface ChunkRecord extends ChunkInput {
+  document_id: string;
+  embedding: number[];
+  embedding_model: string;
+  embedding_dimensions: number;
+  is_active: boolean;
+}
+
+// ── Retrieval ──────────────────────────────────────────────────────────────────
+
+/** Row returned by match_knowledge_chunks SQL function. */
+export interface RetrievedChunk {
+  id: string;
+  document_key: string;
+  title: string;
+  category: string;
+  source_kind: SourceKind;
+  heading: string | null;
+  page_start: number | null;
+  page_end: number | null;
+  content: string;
+  metadata: Record<string, unknown>;
+  similarity: number;
+  chunk_index: number;
+}
+
+/** Result from retrieve(). generate() consumes this, not raw DB rows. */
+export interface RetrievalResult {
+  chunks: RetrievedChunk[];
+  abstained: boolean;
+  reason: string | null;
+}
+
+// ── API ────────────────────────────────────────────────────────────────────────
+
+/** Source reference sent to the browser. All fields come from DB rows, not the model. */
+export interface SourceReference {
+  title: string;
+  document_key: string;
+  category: string;
+  source_kind: SourceKind;
+  heading: string | null;
+  page_start: number | null;
+  page_end: number | null;
+  /** Trusted href from src/data or a server-signed Storage URL. Never model-generated. */
+  href: string | null;
+  citation_label: string; // e.g. "CAM-PoEm" or "CAM-PoEm Paper, page 4"
+}
+
+export interface ChatRequest {
+  question: string;
+  category?: string;
+}
+
+export interface ChatResponse {
+  answer: string;
+  sources: SourceReference[];
+  insufficient_context: boolean;
+  request_id: string;
+}
+
+// ── Model JSON output ──────────────────────────────────────────────────────────
+
+/** The exact JSON the generation model must return. */
+export interface ModelAnswer {
+  answer: string;
+  source_ids: string[];
+  insufficient_context: boolean;
+}
+
+// ── Error categories (for logging, never exposed to browser) ──────────────────
+
+export type ErrorCategory =
+  | 'validation'
+  | 'rate_limit_visitor'
+  | 'rate_limit_global'
+  | 'embedding'
+  | 'retrieval'
+  | 'generation'
+  | 'database'
+  | 'timeout'
+  | 'internal';

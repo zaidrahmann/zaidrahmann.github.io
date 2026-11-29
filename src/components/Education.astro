@@ -1,0 +1,36 @@
+---
+import Section from "./Section.astro";
+import { education } from "../data/education";
+---
+
+<Section id="education" title="Education">
+  <article class="border-t border-line pt-7">
+    <div class="grid gap-y-1 sm:grid-cols-[11.5rem_minmax(0,1fr)] sm:gap-x-8">
+      <p class="text-[0.95rem] text-muted sm:pt-1">{education.dates}</p>
+      <div class="min-w-0">
+        <h3 class="text-[1.35rem] text-ink">
+          <a
+            class="text-link decoration-transparent hover:decoration-current"
+            href={education.schoolHref}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {education.school}
+          </a>
+        </h3>
+        <p class="mt-1 text-[0.98rem] text-muted">
+          {education.credential}
+          <span aria-hidden="true"> · </span>
+          {education.location}
+        </p>
+        <ul class="mt-3 max-w-[38rem] space-y-1 leading-relaxed">
+          {education.details.map((detail) => <li>{detail}</li>)}
+        </ul>
+        <p class="mt-4 max-w-[38rem] leading-relaxed">
+          <span class="text-muted">Thesis. </span>
+          {education.thesis.title} Supervisor: {education.thesis.supervisor}.
+        </p>
+      </div>
+    </div>
+  </article>
+</Section>

@@ -1,0 +1,23 @@
+---
+import Section from "./Section.astro";
+import { cvAvailable } from "../lib/cv";
+import { site } from "../data/site";
+---
+
+<Section id="cv" title="CV" intro={site.cvNote}>
+  {
+    cvAvailable ? (
+      <p class="text-[1.05rem]">
+        <a class="text-link" href={site.cvPath} download={site.cvFilename}>
+          Download CV
+        </a>
+        <span class="text-muted"> (PDF)</span>
+      </p>
+    ) : (
+      <p class="max-w-[38rem] leading-relaxed text-muted">
+        The CV PDF is not in this copy of the site. Place {site.cvFilename} in
+        public/documents/ and rebuild.
+      </p>
+    )
+  }
+</Section>

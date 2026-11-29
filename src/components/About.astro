@@ -1,0 +1,10 @@
+---
+import Section from "./Section.astro";
+import { site } from "../data/site";
+---
+
+<Section id="about" title="About">
+  <div class="max-w-[40rem] space-y-5">
+    {site.biography.map((paragraph) => <p class="leading-relaxed">{paragraph}</p>)}
+  </div>
+</Section>

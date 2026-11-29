@@ -1,0 +1,36 @@
+---
+import { profiles, site } from "../data/site";
+
+const year = new Date().getFullYear();
+---
+
+<section id="contact" class="border-t border-line py-14 sm:py-[4.5rem]">
+  <div class="wrap">
+    <h2 class="text-[1.85rem] text-ink sm:text-[2.05rem]">Contact</h2>
+    <p class="mt-5 max-w-[36rem] leading-relaxed">{site.contactNote}</p>
+    <ul class="mt-6 space-y-2 text-[1.02rem]">
+      <li>
+        <a class="text-link" href={`mailto:${site.email}`}>{site.email}</a>
+      </li>
+      {
+        profiles.map((profile) => (
+          <li>
+            <a class="text-link" href={profile.href} target="_blank" rel="noopener noreferrer">
+              {profile.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<footer class="border-t border-line">
+  <div class="wrap py-8">
+    <p class="text-[0.92rem] text-muted">
+      {site.name}
+      <span aria-hidden="true"> · </span>
+      {year}
+    </p>
+  </div>
+</footer>
