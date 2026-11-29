@@ -1406,7 +1406,7 @@ BEGIN
   -- ── Object name safety ───────────────────────────────────────────────────────
   IF v_name IS NULL
      OR length(v_name) > 1024
-     OR v_name ~ E'\\.\\.| |\\\\|\x00'
+     OR v_name ~ E'\\.\\.| |\\\\'
      OR left(v_name, 1) = '/'
      OR lower(v_name) NOT LIKE '%.pdf'
      OR lower(v_name) !~ '^[a-z0-9._ ()\-/]+\.pdf$'
