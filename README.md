@@ -38,14 +38,27 @@ A floating chat widget in the bottom-right corner lets visitors ask questions ab
 
 ### Mobile keyboard
 
-On a phone, Chrome keeps the page at its full height when the keyboard opens and only shrinks the visual viewport. The first mobile layout still reserved space for the round launcher and shortened the panel with `100dvh`, so the panel floated above the keyboard and the question field covered the message.
+Phone Chrome keeps `window.innerHeight` in step with the visual viewport. A check of `innerHeight - visualViewport.height` therefore stays near zero, the keyboard layout never turns on, and the panel keeps the gap reserved for the round launcher. The page shows through that gap. WebKit then scrolls the focused textarea up over the answer. A visible launcher while the keyboard is open means this detection failed.
 
-`src/components/chatbot/ChatWidget.astro` now handles that in two ways:
+`src/components/chatbot/ChatWidget.astro` pins the panel another way:
 
-- The panel is a grid: header, scrolling conversation (`minmax(0, 1fr)`), input, then the disclaimer. The conversation can shrink, so the input stays below it.
-- On screens 640px and narrower, `placePanel()` runs when the field is focused and whenever `visualViewport` resizes or scrolls. If the keyboard is open (the layout viewport is at least 72px taller than the visible area), the panel is pinned to that visible area with an 8px margin. The class `is-keyboard` turns off the open/close transform, which otherwise keeps a fixed element tied to the full page. The launcher gets `is-obscured` until the keyboard closes.
+- Before the keyboard opens (when the panel opens, and on `touchstart` of the field), the script stores `visualViewport.height + visualViewport.offsetTop`.
+- `shouldPinChatPanel()` in `src/components/chatbot/render.ts` pins on a screen 640px or narrower when that stored height is at least 72px taller than the current visual viewport, or when the field is focused and the visual viewport has been panned (`offsetTop` greater than 8). It does not read `window.innerHeight`.
+- The pin sets `top` and `height` from the visual viewport, with an 8px margin (`chatPanelBox`). The keyboard height is not subtracted again. `is-keyboard` hides the launcher. The inline transform is `none`, because any transform, including `translateY(0)`, ties a fixed element to the transformed box instead of the visible area.
+- At 640px and below, the open panel's stylesheet transform is `none` even while the keyboard is closed.
+- The panel uses `overflow: clip` (with `overflow: hidden` behind it for older browsers) so it is not a scroll container WebKit can slide to reveal the textarea. The conversation scrolls in `.chat-log`. The composer and disclaimer sit above that log on a solid white background.
+- Focusing the field on a phone adds `chat-page-lock` on `<html>`, which fixes the page so WebKit cannot pan it under the panel. The lock is removed when the field blurs or the panel closes, and the previous scroll position is restored. Opening the panel does not focus the field, so the keyboard stays down until the visitor taps it. `placePanel()` also runs on visual-viewport resize and scroll, and again at 0, 50, 150, 300, and 600ms after focus, because the keyboard animation is late. A blur cancels those pending checks and runs its own at 150ms and 450ms, so a late focus timer cannot pin the panel after the keyboard has closed. Desktop still focuses the field and is not pinned.
 
-Opening the panel on a phone does not focus the field, so the keyboard stays down until the visitor taps the input. Desktop placement is unchanged.
+The viewport meta includes `interactive-widget=resizes-content`. Where Chrome honors it, the layout viewport shrinks with the keyboard. The pin still uses the visual viewport's height, so that meta tag and the script do not subtract the keyboard twice. iOS may ignore the meta tag; the stored-height check still pins.
+
+Do not regress this:
+
+- Do not detect the keyboard with `window.innerHeight`.
+- Do not put a transform on the open panel at 640px and below.
+- Do not keep the launcher gap in the panel's `bottom` while the keyboard is open.
+- Do not put the textarea in an ancestor whose overflow makes it a scroll container.
+
+`tests/rag/chat-panel.test.ts` locks the pin decision, including the case where the visual viewport shrinks and `innerHeight` would shrink with it. The production site at `zaidrehman.vercel.app` keeps the previous behavior until this change is deployed.
 
 ### Setup — zero budget (free tier)
 

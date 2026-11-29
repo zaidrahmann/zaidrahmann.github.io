@@ -362,3 +362,35 @@ function isBlockBoundary(trimmed: string): boolean {
   if (/^\d{1,2}[.)]\s+\S/.test(trimmed)) return true;
   return standaloneBold(trimmed) != null;
 }
+
+/**
+ * Phone Chrome (WebKit) keeps window.innerHeight in step with the visual
+ * viewport when the keyboard opens, so innerHeight - visualViewport.height
+ * stays near zero. Compare against the height recorded while the keyboard
+ * was closed instead. Never switch this back to an innerHeight delta.
+ */
+export function shouldPinChatPanel(state: {
+  narrow: boolean;
+  open: boolean;
+  baseline: number;
+  viewportHeight: number;
+  offsetTop: number;
+  focused: boolean;
+}): boolean {
+  if (!state.narrow || !state.open || state.baseline <= 0) return false;
+  const covered = state.baseline - state.viewportHeight - state.offsetTop;
+  if (covered >= 72) return true;
+  if (state.focused && state.offsetTop > 8) return true;
+  return state.focused && state.baseline - state.viewportHeight >= 72;
+}
+
+export function chatPanelBox(
+  offsetTop: number,
+  viewportHeight: number,
+  margin = 8,
+): { top: number; height: number } {
+  return {
+    top: Math.max(0, Math.round(offsetTop) + margin),
+    height: Math.max(220, Math.round(viewportHeight) - margin * 2),
+  };
+}

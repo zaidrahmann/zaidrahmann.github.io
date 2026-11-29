@@ -256,6 +256,7 @@ const suggestions = [
     border-radius: 0.8rem;
     box-shadow: 0 12px 32px rgba(28, 25, 23, 0.1), 0 1px 3px rgba(28, 25, 23, 0.06);
     overflow: hidden;
+    overflow: clip;
     opacity: 0;
     pointer-events: none;
     transform: translateY(0.4rem);
@@ -277,6 +278,18 @@ const suggestions = [
   .chat-toggle.is-obscured {
     visibility: hidden;
     pointer-events: none;
+  }
+
+  html.chat-page-lock,
+  html.chat-page-lock body {
+    overflow: hidden;
+  }
+
+  html.chat-page-lock body {
+    position: fixed;
+    left: 0;
+    right: 0;
+    width: 100%;
   }
 
   .chat-header,
@@ -369,6 +382,7 @@ const suggestions = [
 
   .chat-log {
     position: relative;
+    z-index: 1;
     flex: 1;
     min-height: 0;
     overflow-x: hidden;
@@ -692,12 +706,18 @@ const suggestions = [
     cursor: default;
   }
 
+  .chat-form,
+  .chat-disclaimer {
+    position: relative;
+    z-index: 2;
+    background: #fff;
+  }
+
   .chat-form {
     display: flex;
     align-items: flex-end;
     gap: 0.45rem;
     padding: 0.7rem 0.75rem 0.35rem;
-    background: #fff;
     border-top: 1px solid var(--color-line);
   }
 
@@ -753,7 +773,6 @@ const suggestions = [
   .chat-disclaimer {
     margin: 0;
     padding: 0.15rem 0.95rem 0.7rem;
-    background: #fff;
     color: var(--color-faint);
     font-size: 0.68rem;
     line-height: 1.45;
@@ -786,6 +805,10 @@ const suggestions = [
       height: min(34rem, calc(100dvh - 5.4rem));
     }
 
+    .chat-panel[aria-hidden="false"] {
+      transform: none;
+    }
+
     .chat-input {
       font-size: 1rem;
     }
@@ -809,7 +832,7 @@ const suggestions = [
 </style>
 
 <script>
-  import { formatCitationLabel, mountMarkdown, safeLinkAttributes } from "./render.ts";
+  import { chatPanelBox, formatCitationLabel, mountMarkdown, safeLinkAttributes, shouldPinChatPanel } from "./render.ts";
 
   const toggle = document.getElementById("chat-toggle");
   const panel = document.getElementById("chat-panel");
@@ -834,6 +857,9 @@ const suggestions = [
     let isLoading = false;
     let stickToLatest = true;
     let scrollLock = 0;
+    let visibleBaseline = 0;
+    let lockedScrollY = 0;
+    let keyboardTimers = [];
 
     function setInert(inert) {
       if (inert) panel.setAttribute("inert", "");
@@ -846,6 +872,8 @@ const suggestions = [
       panel.setAttribute("aria-hidden", "false");
       toggle.setAttribute("aria-expanded", "true");
       toggle.setAttribute("aria-label", "Close portfolio assistant");
+      visibleBaseline = 0;
+      noteBaseline();
       if (window.matchMedia("(min-width: 641px)").matches) input.focus({ preventScroll: true });
       placePanel();
     }
@@ -853,12 +881,12 @@ const suggestions = [
     function closePanel() {
       isOpen = false;
       input.blur();
+      resetPanelPlacement();
       toggle.setAttribute("aria-expanded", "false");
       toggle.setAttribute("aria-label", "Open portfolio assistant");
-      toggle.focus({ preventScroll: true });
       panel.setAttribute("aria-hidden", "true");
       setInert(true);
-      resetPanelPlacement();
+      toggle.focus({ preventScroll: true });
     }
 
     function focusable() {
@@ -1176,7 +1204,19 @@ const suggestions = [
       void ask(button.dataset.question || button.textContent || "");
     });
 
-    function resetPanelPlacement() {
+    function visibleSpan() {
+      const viewport = window.visualViewport;
+      if (!viewport) return window.innerHeight;
+      return Math.round(viewport.height + viewport.offsetTop);
+    }
+
+    function noteBaseline() {
+      if (document.activeElement === input) return;
+      const span = visibleSpan();
+      if (span > visibleBaseline) visibleBaseline = span;
+    }
+
+    function clearKeyboardPin() {
       panel.classList.remove("is-keyboard");
       toggle.classList.remove("is-obscured");
       panel.style.top = "";
@@ -1185,41 +1225,89 @@ const suggestions = [
       panel.style.right = "";
       panel.style.width = "";
       panel.style.height = "";
+      panel.style.transform = "";
+      panel.scrollTop = 0;
     }
 
+    function lockPage() {
+      if (!window.matchMedia("(max-width: 640px)").matches) return;
+      if (document.documentElement.classList.contains("chat-page-lock")) return;
+      lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      document.documentElement.classList.add("chat-page-lock");
+      document.body.style.top = `-${lockedScrollY}px`;
+    }
+
+    function unlockPage() {
+      if (!document.documentElement.classList.contains("chat-page-lock")) return;
+      document.documentElement.classList.remove("chat-page-lock");
+      document.body.style.top = "";
+      window.scrollTo(0, lockedScrollY);
+    }
+
+    function resetPanelPlacement() {
+      keyboardTimers.forEach((id) => window.clearTimeout(id));
+      keyboardTimers = [];
+      clearKeyboardPin();
+      unlockPage();
+      visibleBaseline = 0;
+    }
+
+    // Phone Chrome keeps window.innerHeight in step with the visual viewport,
+    // so an innerHeight delta never reports the keyboard. Pin from the height
+    // stored before the keyboard opened. Do not switch this back.
     function placePanel() {
       const viewport = window.visualViewport;
       const narrow = window.matchMedia("(max-width: 640px)").matches;
-      if (!viewport || !narrow || !isOpen) {
+      if (!narrow || !isOpen) {
         resetPanelPlacement();
         return;
       }
 
-      const keyboard = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
-      if (keyboard < 72) {
-        resetPanelPlacement();
+      noteBaseline();
+      if (!viewport) return;
+
+      const focused = document.activeElement === input;
+      if (focused) lockPage();
+      const viewportHeight = Math.round(viewport.height);
+      const offsetTop = Math.round(viewport.offsetTop);
+      if (!shouldPinChatPanel({
+        narrow,
+        open: isOpen,
+        baseline: visibleBaseline,
+        viewportHeight,
+        offsetTop,
+        focused,
+      })) {
+        clearKeyboardPin();
+        if (!focused) unlockPage();
         return;
       }
 
-      const margin = 8;
+      lockPage();
+
+      const box = chatPanelBox(offsetTop, viewportHeight);
       panel.classList.add("is-keyboard");
       toggle.classList.add("is-obscured");
-      panel.style.top = `${Math.max(0, Math.round(viewport.offsetTop) + margin)}px`;
+      panel.style.transform = "none";
+      panel.style.top = `${box.top}px`;
       panel.style.bottom = "auto";
-      panel.style.left = `${margin}px`;
-      panel.style.right = `${margin}px`;
+      panel.style.left = "8px";
+      panel.style.right = "8px";
       panel.style.width = "auto";
-      panel.style.height = `${Math.max(220, Math.round(viewport.height) - margin * 2)}px`;
+      panel.style.height = `${box.height}px`;
+      panel.scrollTop = 0;
     }
 
-    input.addEventListener("focus", () => {
-      requestAnimationFrame(placePanel);
-      window.setTimeout(placePanel, 300);
-    });
-    input.addEventListener("blur", () => {
-      window.setTimeout(() => {
-        if (document.activeElement !== input) placePanel();
-      }, 150);
+    function trackKeyboard(delays) {
+      keyboardTimers.forEach((id) => window.clearTimeout(id));
+      keyboardTimers = delays.map((delay) => window.setTimeout(placePanel, delay));
+    }
+
+    input.addEventListener("touchstart", () => noteBaseline(), { passive: true });
+    input.addEventListener("focus", () => trackKeyboard([0, 50, 150, 300, 600]));
+    input.addEventListener("blur", () => trackKeyboard([150, 450]));
+    panel.addEventListener("scroll", () => {
+      if (panel.classList.contains("is-keyboard") && panel.scrollTop !== 0) panel.scrollTop = 0;
     });
 
     if (window.visualViewport) {
@@ -1227,5 +1315,12 @@ const suggestions = [
       window.visualViewport.addEventListener("scroll", placePanel);
     }
     window.addEventListener("resize", placePanel);
+    window.addEventListener("orientationchange", () => {
+      visibleBaseline = 0;
+      window.setTimeout(() => {
+        noteBaseline();
+        placePanel();
+      }, 350);
+    });
   }
 </script>

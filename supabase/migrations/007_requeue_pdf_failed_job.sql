@@ -1,6 +1,5 @@
 -- Requeue one permanent PDF ingest failure on its current generation.
 -- Does not create a second job, reopen a succeeded job, or change content_generation.
--- Not applied to production until explicitly approved.
 
 CREATE OR REPLACE FUNCTION public.requeue_pdf_failed_job(p_document_key text)
 RETURNS TABLE (

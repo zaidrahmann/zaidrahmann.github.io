@@ -4,7 +4,7 @@ This document describes the retrieval-augmented generation (RAG) system as it is
 
 It does not describe a generic RAG textbook architecture. Every path, function, table, and command below is one that exists in this project.
 
-Nothing in this guide is applied automatically. Editing a file, deploying the website, or uploading a PDF does not change what the chatbot can say until the corresponding command has written rows into PostgreSQL.
+Nothing in this guide is applied automatically for Markdown. Editing a Markdown file or deploying the website does not change what the chatbot can say until ingest has written rows into PostgreSQL. PDFs in the private Storage bucket are different: upload and delete are handled by a database trigger and a worker. See `docs/PDF_STORAGE_INGESTION.md`.
 
 ---
 
@@ -22,7 +22,7 @@ These are the behaviors that are easiest to get wrong if you trust the README al
 
 5. **Deleting a Markdown file leaves its chunks searchable until you ingest with `--prune`.** `--prune` deletes `documents` rows with `source_kind = 'markdown'` whose `document_key` is no longer a file. Chunks disappear because of `ON DELETE CASCADE`. PDFs are not pruned. Storage objects are not touched by prune.
 
-6. **PDF upload, as written, conflicts with the database constraint.** `scripts/ingest-pdf.ts` inserts `ingest_status: 'uploaded'`. Migration 002 allows only `pending`, `processing`, `completed`, and `failed`. PostgreSQL will reject the insert. The file may already have been stored in the `portfolio-documents` bucket, because the upload happens before the insert. There is no later migration that adds `uploaded` to the check.
+6. **PDF ingest is storage-triggered.** Dropping a PDF into `portfolio-documents` queues an ingest job; deleting it tombstones the document and purges chunks. The older CLI-only status bug (`uploaded`) is obsolete for the Storage path. Full lifecycle: `docs/PDF_STORAGE_INGESTION.md`.
 
 7. **`npm run rag:reembed` does not re-embed anything.** `scripts/reembed.ts` prints a warning and exits 0. The `activate_new_space` function it mentions does not exist in the migrations. Ingest skips a file when the SHA-256 of the file bytes matches `documents.active_content_hash`. It does not compare the embedding model. Changing `GEMINI_EMBEDDING_MODEL` therefore does not rebuild unchanged documents, and `replace_document_chunks` rejects a model name that differs from the single `embedding_spaces` row.
 
@@ -779,13 +779,15 @@ Limitations: no automatic citations, no drift check, and `--prune` will delete t
 
 ## Part 7 — PDF upload and processing
 
-Upload and process are different operations.
+**Current production path:** upload or delete a PDF in the private Supabase Storage bucket `portfolio-documents`. A trigger queues ingest or purge jobs; `POST /api/rag/ingest-worker` does the work. Generations, extraction, failure classification, requeue, and the `CAM-PoEm.pdf` example are documented in `docs/PDF_STORAGE_INGESTION.md`. Prefer that document for operations.
 
-**Upload** checks the local file, writes the bytes to Storage, and inserts a `documents` row. It does not extract text, chunk, or call Gemini.
+The CLI below still exists for local debugging (`process` / `reprocess` bypass the worker). The narrative that follows is the older CLI-oriented flow and can disagree with the storage-triggered pipeline on status values and delete behavior.
 
-**Process** downloads those bytes to a temporary file, extracts text, chunks, embeds, and replaces chunks. **Reprocess** is process with the hash check disabled.
+**Upload** (CLI) checks the local file, writes the bytes to Storage, and inserts a `documents` row. It does not extract text, chunk, or call Gemini when you stop at upload.
 
-The bucket `portfolio-documents` is not created by the SQL migrations. You create that private bucket in the Supabase dashboard before the first upload. The script comments name it. The README's PDF section does not.
+**Process** (CLI) downloads those bytes to a temporary file, extracts text, chunks, embeds, and replaces chunks. **Reprocess** is process with the hash check disabled.
+
+The bucket `portfolio-documents` is not created by the SQL migrations. You create that private bucket in the Supabase dashboard before the first upload.
 
 ### Commands
 
