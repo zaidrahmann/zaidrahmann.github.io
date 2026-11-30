@@ -657,7 +657,7 @@ const suggestions = [
 
   .chat-allowance {
     margin: 0;
-    padding: 0.65rem 0.75rem 0;
+    padding: 0.75rem 0.85rem 0.15rem;
     background: #fff;
   }
 
@@ -665,37 +665,89 @@ const suggestions = [
     display: none;
   }
 
+  .chat-intro .chat-allowance {
+    padding: 0.1rem 0 0;
+    background: transparent;
+  }
+
   .chat-allowance-card {
     background: var(--color-paper);
     border: 1px solid var(--color-line);
-    border-radius: 0.7rem;
-    padding: 0.72rem 0.85rem 0.68rem;
+    border-radius: 0.75rem;
+    padding: 0.95rem 1rem 0.85rem;
   }
 
-  .chat-allowance-copy,
-  .chat-allowance-note {
+  .chat-intro .chat-allowance-card {
+    background: #fff;
+  }
+
+  .chat-allowance-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .chat-allowance-icon {
+    flex: none;
+    color: var(--color-accent);
+  }
+
+  .chat-allowance-title {
     margin: 0;
-    font-size: 0.84rem;
-    line-height: 1.5;
+    font-size: 0.94rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
     color: var(--color-ink);
   }
 
-  .chat-allowance-countdown {
-    margin: 0.5rem 0 0;
-    font-size: 0.98rem;
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-accent-deep);
+  .chat-allowance-copy {
+    margin: 0.45rem 0 0;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--color-muted);
   }
 
-  .chat-allowance-when {
-    margin: 0.12rem 0 0;
+  .chat-allowance-kicker {
+    margin: 0.9rem 0 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    color: var(--color-faint);
+  }
+
+  .chat-allowance-countdown {
+    margin: 0.22rem 0 0;
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+
+  .chat-allowance-when,
+  .chat-allowance-zone {
+    margin: 0;
     font-size: 0.78rem;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
     color: var(--color-faint);
+  }
+
+  .chat-allowance-when {
+    margin-top: 0.4rem;
+  }
+
+  .chat-allowance-note {
+    margin: 0.75rem 0 0;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--color-line);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--color-muted);
   }
 
   .chat-panel.is-paused .chat-suggestions {
@@ -705,11 +757,12 @@ const suggestions = [
   .chat-panel.is-paused .chat-input {
     background: var(--color-paper);
     border-color: var(--color-line);
+    color: var(--color-muted);
     cursor: default;
   }
 
   .chat-panel.is-paused .chat-input::placeholder {
-    color: color-mix(in srgb, var(--color-ink) 46%, var(--color-faint));
+    color: var(--color-faint);
   }
 
   .chat-retry {
@@ -891,7 +944,15 @@ const suggestions = [
 </style>
 
 <script>
-  import { allowanceView, visitorTimeZone } from "./allowance.ts";
+  import {
+    ALLOWANCE_COUNTDOWN_LABEL,
+    ALLOWANCE_DESCRIPTION,
+    ALLOWANCE_HEADING,
+    ALLOWANCE_REASSURANCE,
+    allowanceDescription,
+    allowanceView,
+    visitorTimeZone,
+  } from "./allowance.ts";
   import { chatPanelBox, mountChatAnswer, shouldPinChatPanel } from "./render.ts";
 
   const toggle = document.getElementById("chat-toggle");
@@ -915,6 +976,7 @@ const suggestions = [
   ) {
     const sendBtn = form.querySelector(".chat-send");
     const askPlaceholder = input.placeholder || "Ask a question…";
+    const pausedPlaceholder = "Available again soon";
     const markIcon = panel.querySelector(".chat-header .chat-mark-icon");
     let isOpen = false;
     let isLoading = false;
@@ -925,9 +987,12 @@ const suggestions = [
     let keyboardTimers = [];
     let composerArmed = false;
     let allowanceTimer = 0;
+    let allowanceConfirmTimer = 0;
     let allowanceUntil = 0;
+    let allowancePaused = false;
+    let confirmingAllowance = false;
     let allowanceQuestion = "";
-    /** @type {{ countdown: HTMLElement, when: HTMLElement }[]} */
+    /** @type {{ countdown: HTMLElement, when: HTMLElement, zone: HTMLElement }[]} */
     let allowanceReadouts = [];
 
     function setInert(inert) {
@@ -1030,7 +1095,7 @@ const suggestions = [
     });
 
     function holdActive() {
-      return allowanceUntil > Date.now();
+      return allowancePaused;
     }
 
     function setBusy(busy) {
@@ -1042,44 +1107,90 @@ const suggestions = [
       });
     }
 
+    function clockIcon() {
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("class", "chat-allowance-icon");
+      icon.setAttribute("aria-hidden", "true");
+      icon.setAttribute("focusable", "false");
+      icon.setAttribute("width", "16");
+      icon.setAttribute("height", "16");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("fill", "none");
+      icon.setAttribute("stroke", "currentColor");
+      icon.setAttribute("stroke-width", "1.8");
+      icon.setAttribute("stroke-linecap", "round");
+      icon.setAttribute("stroke-linejoin", "round");
+      const face = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      face.setAttribute("cx", "12");
+      face.setAttribute("cy", "12");
+      face.setAttribute("r", "8.25");
+      const hands = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      hands.setAttribute("d", "M12 8.2V12l2.6 1.6");
+      icon.append(face, hands);
+      return icon;
+    }
+
     function fillAllowance(container, message) {
       container.replaceChildren();
       const card = document.createElement("div");
       card.className = "chat-allowance-card";
+      const head = document.createElement("div");
+      head.className = "chat-allowance-head";
+      const title = document.createElement("p");
+      title.className = "chat-allowance-title";
+      title.textContent = ALLOWANCE_HEADING;
+      head.append(clockIcon(), title);
       const copy = document.createElement("p");
       copy.className = "chat-allowance-copy";
-      copy.textContent = message;
+      copy.textContent = allowanceDescription(message);
+      const kicker = document.createElement("p");
+      kicker.className = "chat-allowance-kicker";
+      kicker.textContent = ALLOWANCE_COUNTDOWN_LABEL;
       const countdown = document.createElement("p");
       countdown.className = "chat-allowance-countdown";
+      countdown.setAttribute("role", "timer");
+      countdown.setAttribute("aria-live", "off");
       const when = document.createElement("p");
       when.className = "chat-allowance-when";
-      card.append(copy, countdown, when);
-      container.append(card);
-      return { countdown, when, live: true };
-    }
-
-    function fillAllowanceNote(container, message) {
-      container.replaceChildren();
+      const zone = document.createElement("p");
+      zone.className = "chat-allowance-zone";
       const note = document.createElement("p");
       note.className = "chat-allowance-note";
-      note.textContent = message;
-      container.append(note);
-      return { countdown: note, when: null, live: false };
+      note.textContent = ALLOWANCE_REASSURANCE;
+      card.append(head, copy, kicker, countdown, when, zone, note);
+      container.append(card);
+      return { countdown, when, zone };
+    }
+
+    function placeAllowance() {
+      const intro = messages.querySelector(".chat-intro");
+      const hasTurns = Boolean(messages.querySelector(".chat-turn"));
+      if (!hasTurns && intro instanceof HTMLElement) intro.append(allowance);
+      else form.before(allowance);
+    }
+
+    function paintAllowance(view) {
+      for (const readout of allowanceReadouts) {
+        if (!readout.countdown.isConnected) continue;
+        readout.countdown.textContent = view.countdown;
+        readout.when.textContent = view.availableAt;
+        readout.zone.textContent = view.timeZoneName;
+      }
     }
 
     function releaseHold() {
       window.clearInterval(allowanceTimer);
       allowanceTimer = 0;
+      window.clearTimeout(allowanceConfirmTimer);
+      allowanceConfirmTimer = 0;
       allowanceUntil = 0;
+      allowancePaused = false;
       const question = allowanceQuestion;
       allowanceQuestion = "";
-      for (const readout of allowanceReadouts) {
-        if (readout.live || !readout.countdown.isConnected) continue;
-        readout.countdown.textContent = "You can send a message again.";
-      }
       allowanceReadouts = [];
       allowance.hidden = true;
       allowance.replaceChildren();
+      form.before(allowance);
       panel.classList.remove("is-paused");
       input.placeholder = askPlaceholder;
       if (!messages.querySelector(".chat-turn")) suggestions.hidden = false;
@@ -1094,32 +1205,63 @@ const suggestions = [
     }
 
     function tickAllowance() {
+      if (!allowancePaused || !allowanceUntil) return;
       const view = allowanceView(new Date(allowanceUntil).toISOString(), Date.now(), visitorTimeZone());
       if (!view.locked) {
-        releaseHold();
+        for (const readout of allowanceReadouts) {
+          if (readout.countdown.isConnected) readout.countdown.textContent = "00:00:00";
+        }
+        void confirmAllowance();
         return;
       }
-      for (const readout of allowanceReadouts) {
-        if (!readout.live) continue;
-        readout.countdown.textContent = view.countdown;
-        if (readout.when) readout.when.textContent = view.availableAt;
-      }
-      if (view.availableAt) input.placeholder = view.availableAt;
+      paintAllowance(view);
     }
 
-    function holdAllowance(message, resetsAt, question, turnBody) {
+    function scheduleAllowanceConfirm(delay) {
+      window.clearTimeout(allowanceConfirmTimer);
+      allowanceConfirmTimer = window.setTimeout(() => {
+        allowanceConfirmTimer = 0;
+        if (allowancePaused) void confirmAllowance();
+      }, delay);
+    }
+
+    async function confirmAllowance() {
+      if (confirmingAllowance || !allowancePaused) return;
+      confirmingAllowance = true;
+      window.clearInterval(allowanceTimer);
+      allowanceTimer = 0;
+      try {
+        const response = await fetch("/api/chat", { headers: { Accept: "application/json" } });
+        if (!response.ok) {
+          scheduleAllowanceConfirm(4000);
+          return;
+        }
+        const data = await response.json();
+        if (data && data.limited === true && typeof data.resets_at === "string") {
+          const message = typeof data.error === "string" ? data.error : "";
+          if (holdAllowance(message, data.resets_at, allowanceQuestion)) return;
+        }
+        releaseHold();
+      } catch {
+        scheduleAllowanceConfirm(4000);
+      } finally {
+        confirmingAllowance = false;
+      }
+    }
+
+    function holdAllowance(message, resetsAt, question) {
       const view = allowanceView(resetsAt, Date.now(), visitorTimeZone());
       if (!view.locked) return false;
+      allowancePaused = true;
       allowanceUntil = Date.parse(resetsAt);
       if (question) allowanceQuestion = question;
       panel.classList.add("is-paused");
       suggestions.hidden = true;
+      input.placeholder = pausedPlaceholder;
+      placeAllowance();
       allowance.hidden = false;
-      allowanceReadouts = [fillAllowance(allowance, message)];
-      if (turnBody instanceof HTMLElement) {
-        allowanceReadouts.push(fillAllowanceNote(turnBody, message));
-      }
-      tickAllowance();
+      allowanceReadouts = [fillAllowance(allowance, message || ALLOWANCE_DESCRIPTION)];
+      paintAllowance(view);
       if (!allowanceTimer) allowanceTimer = window.setInterval(tickAllowance, 1000);
       setBusy(isLoading);
       return true;
@@ -1295,9 +1437,18 @@ const suggestions = [
           if (
             response.status === 429
             && failure.resetsAt
-            && holdAllowance(failure.message, failure.resetsAt, text, body)
+            && holdAllowance(failure.message, failure.resetsAt, existingTurn ? "" : text)
           ) {
             article.classList.remove("is-error");
+            if (existingTurn) article.remove();
+            else {
+              turn.remove();
+              if (text && !input.value) {
+                input.value = text;
+                resizeInput();
+              }
+            }
+            placeAllowance();
             return;
           }
           showError(article, body, failure.message, text, turn);
@@ -1324,7 +1475,7 @@ const suggestions = [
         article.removeAttribute("aria-busy");
         isLoading = false;
         setBusy(false);
-        if (stickToLatest) revealTurn(turn);
+        if (stickToLatest && turn.isConnected) revealTurn(turn);
         if (!isOpen || input.disabled) return;
         const retry = turn.querySelector(".chat-retry");
         if (retry instanceof HTMLElement) retry.focus({ preventScroll: true });
@@ -1479,16 +1630,19 @@ const suggestions = [
       }, 350);
     });
 
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") tickAllowance();
+    });
+    window.addEventListener("pageshow", () => tickAllowance());
+
     async function restoreAllowance() {
       try {
         const response = await fetch("/api/chat", { headers: { Accept: "application/json" } });
         if (!response.ok) return;
         const data = await response.json();
         if (!data || data.limited !== true || typeof data.resets_at !== "string" || holdActive()) return;
-        const message = typeof data.error === "string" && data.error.trim()
-          ? data.error.trim().slice(0, 300)
-          : "The portfolio assistant has reached its current usage allowance. Thank you for your interest! Please check back when the allowance resets.";
-        holdAllowance(message, data.resets_at, "", null);
+        const message = typeof data.error === "string" ? data.error.trim().slice(0, 300) : "";
+        holdAllowance(message, data.resets_at, "");
       } catch {
         // The next send is still checked by the server.
       }
