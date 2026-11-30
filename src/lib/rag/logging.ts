@@ -22,6 +22,12 @@ export interface RequestLog {
   chunkCount?: number;
   errorCategory?: string;
   rateLimitEvent?: string;
+  requestCategory?: 'directory' | 'llm';
+  rateLimitPolicy?: 'directory' | 'llm';
+  retrievalInvoked?: boolean;
+  generationInvoked?: boolean;
+  modelInvoked?: boolean;
+  modelProvider?: 'gemini' | 'sonnet' | 'none';
   abstained?: boolean;
   httpStatus?: number;
 }

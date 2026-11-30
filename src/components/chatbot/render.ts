@@ -3,8 +3,14 @@
  *
  * Markdown is parsed into a fixed set of nodes and mounted with
  * createElement / textContent. Model text is never assigned with innerHTML.
- * Links are created only for http(s) URLs with no embedded credentials.
+ * Links are created only for http(s) URLs with no embedded credentials,
+ * and for a single mailto address. Other schemes are left as text.
  */
+
+import { isSafeChatUrl, isSafeHttpUrl, isSafeMailtoUrl, isVisitorResourceUrl, safeLinkAttributes } from '../../lib/rag/safe-url.ts';
+
+export type { SafeLink } from '../../lib/rag/safe-url.ts';
+export { isSafeChatUrl, isSafeHttpUrl, isSafeMailtoUrl, isVisitorResourceUrl, safeLinkAttributes } from '../../lib/rag/safe-url.ts';
 
 export type InlineNode =
   | { type: 'text'; text: string }
@@ -20,39 +26,6 @@ export type BlockNode =
   | { type: 'ul'; items: InlineNode[][] }
   | { type: 'ol'; items: InlineNode[][] }
   | { type: 'pre'; text: string };
-
-export interface SafeLink {
-  href: string;
-  target: '_blank';
-  rel: 'noopener noreferrer';
-}
-
-const SAFE_HTTP_URL = /^https?:\/\/[^\s<>"'`\\]+$/i;
-
-export function isSafeHttpUrl(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const candidate = value.trim();
-  if (candidate.length === 0 || candidate.length > 2000) return false;
-  if (!SAFE_HTTP_URL.test(candidate)) return false;
-  if (/[\u0000-\u001F\u007F]/.test(candidate)) return false;
-  try {
-    const url = new URL(candidate);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-    if (url.username || url.password) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function safeLinkAttributes(href: unknown): SafeLink | null {
-  if (!isSafeHttpUrl(href)) return null;
-  return {
-    href: href.trim(),
-    target: '_blank',
-    rel: 'noopener noreferrer',
-  };
-}
 
 export function formatCitationLabel(source: {
   citation_label?: unknown;
@@ -174,86 +147,87 @@ export function parseMarkdown(source: string): BlockNode[] {
 }
 
 export function mountMarkdown(parent: HTMLElement, markdown: string): void {
+  const doc = parent.ownerDocument;
   const blocks = parseMarkdown(markdown);
-  const fragment = document.createDocumentFragment();
+  const fragment = doc.createDocumentFragment();
 
   if (blocks.length === 0) {
-    const paragraph = document.createElement('p');
+    const paragraph = doc.createElement('p');
     paragraph.textContent = markdown;
     fragment.appendChild(paragraph);
   } else {
-    for (const block of blocks) fragment.appendChild(renderBlock(block));
+    for (const block of blocks) fragment.appendChild(renderBlock(block, doc));
   }
 
   parent.appendChild(fragment);
 }
 
-function renderBlock(block: BlockNode): HTMLElement {
+function renderBlock(block: BlockNode, doc: Document): HTMLElement {
   if (block.type === 'pre') {
-    const pre = document.createElement('pre');
+    const pre = doc.createElement('pre');
     pre.className = 'chat-pre';
-    const code = document.createElement('code');
+    const code = doc.createElement('code');
     code.textContent = block.text;
     pre.appendChild(code);
     return pre;
   }
 
   if (block.type === 'ul' || block.type === 'ol') {
-    const list = document.createElement(block.type);
+    const list = doc.createElement(block.type);
     list.className = 'chat-list';
     for (const item of block.items) {
-      const li = document.createElement('li');
-      appendInline(li, item);
+      const li = doc.createElement('li');
+      appendInline(li, item, doc);
       list.appendChild(li);
     }
     return list;
   }
 
   if (block.type === 'heading') {
-    const heading = document.createElement('p');
+    const heading = doc.createElement('p');
     heading.className = 'chat-h';
     heading.dataset.level = String(block.level);
     heading.setAttribute('role', 'heading');
     heading.setAttribute('aria-level', String(block.level + 1));
-    appendInline(heading, block.children);
+    appendInline(heading, block.children, doc);
     return heading;
   }
 
-  const paragraph = document.createElement('p');
-  appendInline(paragraph, block.children);
+  const paragraph = doc.createElement('p');
+  appendInline(paragraph, block.children, doc);
   return paragraph;
 }
 
-function appendInline(parent: HTMLElement, nodes: InlineNode[]): void {
+function appendInline(parent: HTMLElement, nodes: InlineNode[], doc: Document): void {
   for (const node of nodes) {
     if (node.type === 'text') {
-      parent.appendChild(document.createTextNode(node.text));
+      parent.appendChild(doc.createTextNode(node.text));
       continue;
     }
     if (node.type === 'br') {
-      parent.appendChild(document.createElement('br'));
+      parent.appendChild(doc.createElement('br'));
       continue;
     }
     if (node.type === 'code') {
-      const code = document.createElement('code');
+      const code = doc.createElement('code');
       code.className = 'chat-code';
       code.textContent = node.text;
       parent.appendChild(code);
       continue;
     }
     if (node.type === 'strong' || node.type === 'em') {
-      const el = document.createElement(node.type === 'strong' ? 'strong' : 'em');
-      appendInline(el, node.children);
+      const el = doc.createElement(node.type === 'strong' ? 'strong' : 'em');
+      appendInline(el, node.children, doc);
       parent.appendChild(el);
       continue;
     }
 
     const link = safeLinkAttributes(node.href);
     if (!link) {
-      parent.appendChild(document.createTextNode(node.text));
+      parent.appendChild(doc.createTextNode(node.text));
       continue;
     }
-    const anchor = document.createElement('a');
+    const anchor = doc.createElement('a');
     anchor.className = 'chat-inline-link';
     anchor.href = link.href;
     anchor.target = link.target;
@@ -261,6 +235,65 @@ function appendInline(parent: HTMLElement, nodes: InlineNode[]): void {
     anchor.textContent = node.text;
     parent.appendChild(anchor);
   }
+}
+
+/**
+ * Mount an assistant answer. Related resources are created only for items
+ * with a descriptive label and a verified HTTPS URL. An internal chunk title
+ * with no destination is omitted, and an empty list leaves no heading.
+ */
+export function mountChatAnswer(body: HTMLElement, answer: string, sources: unknown): void {
+  const doc = body.ownerDocument;
+  const prose = doc.createElement('div');
+  prose.className = 'chat-prose';
+  mountMarkdown(prose, answer);
+  const next: Node[] = [prose];
+  const sourceList = createSourcesElement(doc, sources);
+  if (sourceList) next.push(sourceList);
+  body.replaceChildren(...next);
+}
+
+export function createSourcesElement(doc: Document, sources: unknown): HTMLElement | null {
+  if (!Array.isArray(sources) || sources.length === 0) return null;
+
+  const list = doc.createElement('ul');
+  list.className = 'chat-source-list';
+  const seen = new Set<string>();
+
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') continue;
+    const record = source as { href?: unknown; title?: unknown };
+    const title = typeof record.title === 'string' ? record.title.trim() : '';
+    if (!title || isVisitorResourceUrl(title)) continue;
+    if (!isVisitorResourceUrl(record.href)) continue;
+    const link = safeLinkAttributes(record.href);
+    if (!link || seen.has(link.href)) continue;
+    seen.add(link.href);
+
+    const item = doc.createElement('li');
+    const anchor = doc.createElement('a');
+    anchor.className = 'chat-source-link';
+    anchor.href = link.href;
+    anchor.target = link.target;
+    anchor.rel = link.rel;
+    anchor.appendChild(doc.createTextNode(title));
+    const hint = doc.createElement('span');
+    hint.className = 'chat-sr';
+    hint.textContent = ' (opens in a new tab)';
+    anchor.appendChild(hint);
+    item.appendChild(anchor);
+    list.appendChild(item);
+  }
+
+  if (!list.childElementCount) return null;
+
+  const wrap = doc.createElement('div');
+  wrap.className = 'chat-sources';
+  const label = doc.createElement('p');
+  label.className = 'chat-sources-label';
+  label.textContent = 'Related resources';
+  wrap.append(label, list);
+  return wrap;
 }
 
 function parseInline(text: string, allowLinks: boolean): InlineNode[] {
@@ -302,7 +335,7 @@ function parseInline(text: string, allowLinks: boolean): InlineNode[] {
         if (urlEnd !== -1) {
           const label = text.slice(index + 1, labelEnd);
           const href = text.slice(labelEnd + 2, urlEnd).trim();
-          if (label && isSafeHttpUrl(href)) {
+          if (label && isSafeChatUrl(href)) {
             flush(index);
             nodes.push({ type: 'link', text: label, href });
             index = urlEnd + 1;
@@ -310,6 +343,17 @@ function parseInline(text: string, allowLinks: boolean): InlineNode[] {
             continue;
           }
         }
+      }
+    }
+
+    if (allowLinks) {
+      const autolink = readAutolink(text, index);
+      if (autolink) {
+        flush(index);
+        nodes.push(autolink.node);
+        index = autolink.next;
+        plainStart = index;
+        continue;
       }
     }
 
@@ -329,6 +373,31 @@ function parseInline(text: string, allowLinks: boolean): InlineNode[] {
 
   flush(text.length);
   return nodes;
+}
+
+/**
+ * A bare email or http(s) URL becomes a link whose visible text is the
+ * address itself. Unsafe schemes and credentialed URLs stay as text.
+ */
+function readAutolink(text: string, index: number): { node: InlineNode; next: number } | null {
+  if (index > 0 && /[A-Za-z0-9@:/]/.test(text[index - 1])) return null;
+  const rest = text.slice(index);
+  const url = /^(https?:\/\/[^\s<>"'`\\]+)/i.exec(rest);
+  if (url) {
+    const href = url[1].replace(/[.,);:!?]+$/, '');
+    if (href.length > 0 && isSafeHttpUrl(href)) {
+      return { node: { type: 'link', text: href, href }, next: index + href.length };
+    }
+  }
+  const email = /^([A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/.exec(rest);
+  if (email) {
+    const address = email[1];
+    const href = `mailto:${address}`;
+    if (isSafeMailtoUrl(href)) {
+      return { node: { type: 'link', text: address, href }, next: index + address.length };
+    }
+  }
+  return null;
 }
 
 function findClosingParen(text: string, start: number): number {

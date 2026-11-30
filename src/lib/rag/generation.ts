@@ -1,9 +1,11 @@
 /**
- * Grounded answer generation using Gemini.
+ * Grounded answer generation.
  *
  * generate() accepts a RetrievalResult and returns a validated ModelAnswer.
- * It never calls the Gemini API when retrieval abstained.
+ * It never calls a model when retrieval abstained.
  *
+ * Local dev uses Azure Anthropic Sonnet when those endpoints are configured.
+ * Otherwise, and on every Vercel runtime, answers come from Gemini.
  * The model is asked to return structured JSON. If JSON parsing fails,
  * the error is propagated to the API endpoint for safe error handling.
  */
@@ -12,6 +14,7 @@ import { GoogleGenAI, type GenerateContentConfig } from '@google/genai';
 import type { RagConfig } from './config.ts';
 import type { ModelAnswer, RetrievalResult } from './types.ts';
 import { SYSTEM_PROMPT, buildUserPrompt } from './prompts.ts';
+import { generateWithSonnet } from './sonnet.ts';
 import { validateModelAnswer } from './validation.ts';
 
 const MAX_OUTPUT_TOKENS = 1024;
@@ -24,7 +27,8 @@ export async function generate(
   config: RagConfig,
   question: string,
   retrieval: RetrievalResult,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  authoritativeFacts?: string | null,
 ): Promise<ModelAnswer> {
   if (retrieval.abstained) {
     return {
@@ -33,10 +37,11 @@ export async function generate(
         "You may find more details on Zaid's portfolio or by contacting him directly.",
       source_ids: [],
       insufficient_context: true,
+      show_sources: null,
     };
   }
 
-  const userPrompt = buildUserPrompt(question, retrieval.chunks);
+  const userPrompt = buildUserPrompt(question, retrieval.chunks, authoritativeFacts);
 
   const generationConfig: GenerateContentConfig = {
     maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -54,30 +59,41 @@ export async function generate(
     ? AbortSignal.any([controller.signal, externalSignal])
     : controller.signal;
 
+  const useSonnet = config.sonnetEndpoints.length > 0;
   let rawText: string;
   try {
-    const response = await client.models.generateContent({
-      model: config.generationModel,
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }],
-        },
-      ],
-      config: {
-        ...generationConfig,
-        systemInstruction: SYSTEM_PROMPT,
-        abortSignal: combinedSignal,
-      } as GenerateContentConfig & { systemInstruction?: string; abortSignal?: AbortSignal },
-    });
+    if (useSonnet) {
+      rawText = await generateWithSonnet(
+        config.sonnetEndpoints,
+        SYSTEM_PROMPT,
+        userPrompt,
+        GENERATION_TIMEOUT_MS,
+        combinedSignal,
+      );
+    } else {
+      const response = await client.models.generateContent({
+        model: config.generationModel,
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: userPrompt }],
+          },
+        ],
+        config: {
+          ...generationConfig,
+          systemInstruction: SYSTEM_PROMPT,
+          abortSignal: combinedSignal,
+        } as GenerateContentConfig & { systemInstruction?: string; abortSignal?: AbortSignal },
+      });
 
-    rawText = (response as { text?: string }).text ?? '';
+      rawText = (response as { text?: string }).text ?? '';
+    }
   } finally {
     clearTimeout(timer);
   }
 
   if (!rawText || rawText.trim() === '') {
-    throw new Error('Gemini returned an empty response.');
+    throw new Error(useSonnet ? 'Sonnet returned an empty response.' : 'Gemini returned an empty response.');
   }
 
   // Strip markdown code fences if the model wrapped the JSON
@@ -92,7 +108,7 @@ export async function generate(
     parsed = JSON.parse(cleaned);
   } catch (err) {
     throw new Error(
-      `Gemini response could not be parsed as JSON: ${(err as Error).message}. ` +
+      `${useSonnet ? 'Sonnet' : 'Gemini'} response could not be parsed as JSON: ${(err as Error).message}. ` +
       `Raw response (first 200 chars): ${cleaned.slice(0, 200)}`
     );
   }

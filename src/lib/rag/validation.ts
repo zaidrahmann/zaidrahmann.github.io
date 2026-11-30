@@ -60,10 +60,13 @@ export function validateModelAnswer(raw: unknown): ModelAnswer {
     throw new Error('Generated answer missing "insufficient_context" boolean field.');
   }
 
+  const showSources = obj['show_sources'];
+
   return {
     answer: obj['answer'] as string,
     source_ids: (obj['source_ids'] as unknown[]).map(String),
     insufficient_context: obj['insufficient_context'] as boolean,
+    show_sources: typeof showSources === 'boolean' ? showSources : null,
   };
 }
 

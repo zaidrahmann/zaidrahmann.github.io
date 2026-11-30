@@ -276,7 +276,7 @@
     "question": "What is the contact email for Zaid?",
     "expected_document_keys": ["profile.md"],
     "expected_evidence_classes": ["published"],
-    "expected_contains": ["zaidrehmann23@gmail.com"],
+    "expected_contains": ["zaidrehman3103@gmail.com"],
     "category": "profile",
     "difficulty": "easy"
   },

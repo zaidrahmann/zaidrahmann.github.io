@@ -111,6 +111,31 @@ describe('validateModelAnswer', () => {
     const result = validateModelAnswer(raw);
     assert.deepEqual(result.source_ids, ['1', '2', '3']);
   });
+
+  it('keeps a boolean show_sources hint and ignores anything else', () => {
+    const shown = validateModelAnswer({
+      answer: 'x',
+      source_ids: [],
+      insufficient_context: false,
+      show_sources: true,
+    });
+    assert.equal(shown.show_sources, true);
+
+    const omitted = validateModelAnswer({
+      answer: 'x',
+      source_ids: [],
+      insufficient_context: false,
+    });
+    assert.equal(omitted.show_sources, null);
+
+    const junk = validateModelAnswer({
+      answer: 'x',
+      source_ids: [],
+      insufficient_context: false,
+      show_sources: 'false',
+    });
+    assert.equal(junk.show_sources, null);
+  });
 });
 
 // ── validateChatRequest ───────────────────────────────────────────────────────

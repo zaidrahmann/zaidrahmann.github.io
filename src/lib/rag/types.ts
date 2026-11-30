@@ -133,7 +133,11 @@ export interface RetrievalResult {
 
 // ── API ────────────────────────────────────────────────────────────────────────
 
-/** Source reference sent to the browser. All fields come from DB rows, not the model. */
+/**
+ * Internal grounding record. Built from retrieved chunks for the server.
+ * document_key, heading, and citation_label are knowledge-base labels and
+ * are not sent to the browser.
+ */
 export interface SourceReference {
   title: string;
   document_key: string;
@@ -152,9 +156,33 @@ export interface ChatRequest {
   category?: string;
 }
 
+export type PublicResourceType =
+  | 'publication'
+  | 'doi'
+  | 'thesis'
+  | 'pdf'
+  | 'github'
+  | 'demo'
+  | 'documentation'
+  | 'dataset'
+  | 'institutional_profile'
+  | 'external_reference'
+  | 'portfolio_page';
+
+/**
+ * A public resource the visitor can open. No internal paths or chunk titles.
+ */
+export interface VisitorResource {
+  title: string;
+  href: string;
+  type: PublicResourceType;
+  description: string;
+}
+
 export interface ChatResponse {
   answer: string;
-  sources: SourceReference[];
+  /** Public resources only. Internal grounding stays on the server. */
+  sources: VisitorResource[];
   insufficient_context: boolean;
   request_id: string;
 }
@@ -166,6 +194,12 @@ export interface ModelAnswer {
   answer: string;
   source_ids: string[];
   insufficient_context: boolean;
+  /**
+   * Whether the model thinks the visitor should see a Sources list.
+   * Null when the model omitted the field. The server citation policy
+   * can override this. It never adds a source the retrieval set does not contain.
+   */
+  show_sources: boolean | null;
 }
 
 // ── Error categories (for logging, never exposed to browser) ──────────────────
@@ -174,6 +208,7 @@ export type ErrorCategory =
   | 'validation'
   | 'rate_limit_visitor'
   | 'rate_limit_global'
+  | 'rate_limit_directory'
   | 'embedding'
   | 'retrieval'
   | 'generation'

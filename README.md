@@ -33,7 +33,7 @@ A floating chat widget in the bottom-right corner lets visitors ask questions ab
 
 - **Retrieval**: Supabase PostgreSQL + pgvector (cosine similarity search, 768-dimensional `gemini-embedding-001` embeddings)
 - **Generation**: Gemini `gemini-3.5-flash-lite` (free tier) with structured JSON output
-- **Rate limiting**: PostgreSQL advisory locks, visitor IP hashed with `RATE_LIMIT_SECRET`, global daily Gemini budget
+- **Rate limiting**: PostgreSQL advisory locks, visitor IP hashed with `RATE_LIMIT_SECRET`. LLM/RAG traffic has a per-visitor cap and a global daily budget. Deterministic directory lookups (email, LinkedIn, Scholar) use a separate visitor daily and burst cap and do not consume the Gemini budget.
 - **Knowledge base**: Markdown files in `knowledge-base/` generated from `src/data/` (never drifts from portfolio content)
 
 ### Mobile keyboard
@@ -219,16 +219,20 @@ Changing dimensions requires a SQL migration (drop and recreate the `knowledge_c
 
 ## Rate limiting
 
-Limits are enforced atomically in PostgreSQL (advisory locks). The defaults are conservative:
+Limits are enforced atomically in PostgreSQL (advisory locks). The chat route classifies the question first, then consumes only the matching policy. LLM defaults are unchanged. Directory defaults are independent and more generous because those answers never call a model:
 
 | Variable | Default | Description |
 |---|---|---|
-| `RATE_LIMIT_MAX_REQUESTS` | 10 | Requests per visitor per window |
-| `RATE_LIMIT_WINDOW_SECONDS` | 600 | Window size (10 minutes) |
-| `GLOBAL_RATE_LIMIT_MAX_REQUESTS` | 50 | Total requests across all visitors per day |
-| `GLOBAL_RATE_LIMIT_WINDOW_SECONDS` | 86400 | Global window (24 hours) |
+| `RATE_LIMIT_MAX_REQUESTS` | 10 | LLM/RAG requests per visitor per window |
+| `RATE_LIMIT_WINDOW_SECONDS` | 600 | LLM/RAG visitor window (10 minutes) |
+| `GLOBAL_RATE_LIMIT_MAX_REQUESTS` | 50 | LLM/RAG requests across all visitors per day |
+| `GLOBAL_RATE_LIMIT_WINDOW_SECONDS` | 86400 | LLM/RAG global window (24 hours) |
+| `DIRECTORY_RATE_LIMIT_MAX_REQUESTS` | 100 | Directory lookups per visitor per day |
+| `DIRECTORY_RATE_LIMIT_WINDOW_SECONDS` | 86400 | Directory visitor window (24 hours) |
+| `DIRECTORY_BURST_MAX_REQUESTS` | 20 | Directory lookups per visitor per burst window |
+| `DIRECTORY_BURST_WINDOW_SECONDS` | 60 | Directory burst window (1 minute) |
 
-Visitor IPs are hashed with `RATE_LIMIT_SECRET` and never stored in raw form. The endpoint reads **only** `x-vercel-forwarded-for` (Vercel's trusted header) and never falls back to other IP headers.
+Visitor IPs are hashed with `RATE_LIMIT_SECRET` and never stored in raw form. The endpoint reads **only** `x-vercel-forwarded-for` (Vercel's trusted header) and never falls back to other IP headers. Apply `supabase/migrations/009_dual_rate_limit.sql` before relying on the split in a live database. The migration is not applied automatically.
 
 ## Update personal information
 

@@ -12,6 +12,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { resolveLocalSonnetEndpoints, type SonnetEndpoint } from './sonnet.ts';
 
 let localEnvLoaded = false;
 
@@ -42,6 +43,12 @@ export interface RagConfig {
   embeddingModel: string;
   /** e.g. 'gemini-3.5-flash-lite' */
   generationModel: string;
+  /**
+   * Azure Anthropic endpoints for answer generation. Empty unless the local
+   * Sonnet variables are set and this process is not on Vercel. Embeddings
+   * always stay on Gemini.
+   */
+  sonnetEndpoints: SonnetEndpoint[];
   /** Must be 768. Changing this requires a SQL migration and full re-embed. */
   embeddingDimensions: number;
 
@@ -86,12 +93,17 @@ export interface RagConfig {
    */
   supabaseSecretKey: string;
 
-  // ── Rate limiting ──────────────────────────────────────────────────────────
+  // ── Rate limiting (LLM / RAG) ──────────────────────────────────────────────
   rateLimitSecret: string;
   rateLimitMaxRequests: number;
   rateLimitWindowSeconds: number;
   globalRateLimitMaxRequests: number;
   globalRateLimitWindowSeconds: number;
+  // ── Rate limiting (deterministic directory) ────────────────────────────────
+  directoryRateLimitMaxRequests: number;
+  directoryRateLimitWindowSeconds: number;
+  directoryBurstMaxRequests: number;
+  directoryBurstWindowSeconds: number;
 
   // ── PDF ────────────────────────────────────────────────────────────────────
   pdfMaxBytes: number;
@@ -166,6 +178,7 @@ export function getRagConfig(): RagConfig {
     geminiApiKey: requireEnv('GEMINI_API_KEY'),
     embeddingModel: process.env['GEMINI_EMBEDDING_MODEL'] ?? 'gemini-embedding-001',
     generationModel: process.env['GEMINI_GENERATION_MODEL'] ?? 'gemini-3.5-flash-lite',
+    sonnetEndpoints: resolveLocalSonnetEndpoints(process.env),
     embeddingDimensions,
 
     chunkTargetTokens: intEnv('CHUNK_TARGET_TOKENS', 400),
@@ -187,6 +200,10 @@ export function getRagConfig(): RagConfig {
     rateLimitWindowSeconds: intEnv('RATE_LIMIT_WINDOW_SECONDS', 600),
     globalRateLimitMaxRequests: intEnv('GLOBAL_RATE_LIMIT_MAX_REQUESTS', 50),
     globalRateLimitWindowSeconds: intEnv('GLOBAL_RATE_LIMIT_WINDOW_SECONDS', 86400),
+    directoryRateLimitMaxRequests: intEnv('DIRECTORY_RATE_LIMIT_MAX_REQUESTS', 100),
+    directoryRateLimitWindowSeconds: intEnv('DIRECTORY_RATE_LIMIT_WINDOW_SECONDS', 86400),
+    directoryBurstMaxRequests: intEnv('DIRECTORY_BURST_MAX_REQUESTS', 20),
+    directoryBurstWindowSeconds: intEnv('DIRECTORY_BURST_WINDOW_SECONDS', 60),
 
     pdfMaxBytes: intEnv('PDF_MAX_BYTES', 10 * 1024 * 1024),
 

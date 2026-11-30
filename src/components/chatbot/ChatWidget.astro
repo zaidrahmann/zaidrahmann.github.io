@@ -832,7 +832,7 @@ const suggestions = [
 </style>
 
 <script>
-  import { chatPanelBox, formatCitationLabel, mountMarkdown, safeLinkAttributes, shouldPinChatPanel } from "./render.ts";
+  import { chatPanelBox, mountChatAnswer, shouldPinChatPanel } from "./render.ts";
 
   const toggle = document.getElementById("chat-toggle");
   const panel = document.getElementById("chat-panel");
@@ -1026,56 +1026,9 @@ const suggestions = [
       return box;
     }
 
-    function makeSources(sources) {
-      if (!Array.isArray(sources) || sources.length === 0) return null;
-      const wrap = document.createElement("div");
-      wrap.className = "chat-sources";
-      const label = document.createElement("p");
-      label.className = "chat-sources-label";
-      label.textContent = "Sources";
-      const list = document.createElement("ul");
-      list.className = "chat-source-list";
-
-      for (const source of sources) {
-        if (!source || typeof source !== "object") continue;
-        const item = document.createElement("li");
-        const text = formatCitationLabel(source);
-        const link = safeLinkAttributes(source.href);
-        if (link) {
-          const anchor = document.createElement("a");
-          anchor.className = "chat-source-link";
-          anchor.href = link.href;
-          anchor.target = link.target;
-          anchor.rel = link.rel;
-          anchor.appendChild(document.createTextNode(text));
-          const hint = document.createElement("span");
-          hint.className = "chat-sr";
-          hint.textContent = " (opens in a new tab)";
-          anchor.appendChild(hint);
-          item.appendChild(anchor);
-        } else {
-          const plain = document.createElement("span");
-          plain.className = "chat-source-plain";
-          plain.textContent = text;
-          item.appendChild(plain);
-        }
-        list.appendChild(item);
-      }
-
-      if (!list.childElementCount) return null;
-      wrap.append(label, list);
-      return wrap;
-    }
-
     function showAnswer(article, body, answer, sources) {
       article.classList.remove("is-error");
-      const prose = document.createElement("div");
-      prose.className = "chat-prose";
-      mountMarkdown(prose, answer);
-      const next = [prose];
-      const sourceList = makeSources(sources);
-      if (sourceList) next.push(sourceList);
-      body.replaceChildren(...next);
+      mountChatAnswer(body, answer, sources);
     }
 
     function showError(article, body, message, question, turn) {

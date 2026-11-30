@@ -8,7 +8,10 @@ import { describe, it } from 'node:test';
 
 import {
   formatCitationLabel,
+  isSafeChatUrl,
   isSafeHttpUrl,
+  isSafeMailtoUrl,
+  mountMarkdown,
   parseMarkdown,
   safeLinkAttributes,
   type BlockNode,
@@ -42,7 +45,7 @@ function inspect(blocks: BlockNode[]): { types: string[]; text: string; hrefs: s
       if (node.type === 'link') {
         hrefs.push(node.href);
         text.push(node.text);
-        assert.equal(isSafeHttpUrl(node.href), true);
+        assert.equal(isSafeChatUrl(node.href), true);
       }
       if (node.type === 'strong' || node.type === 'em') walkInline(node.children);
     }
@@ -57,6 +60,80 @@ function inspect(blocks: BlockNode[]): { types: string[]; text: string; hrefs: s
   }
 
   return { types, text: text.join(''), hrefs };
+}
+
+class StubNode {
+  tag: string;
+  className = '';
+  href = '';
+  target = '';
+  rel = '';
+  children: StubNode[] = [];
+  ownerDocument: StubDoc;
+  private text = '';
+
+  constructor(doc: StubDoc, tag: string) {
+    this.ownerDocument = doc;
+    this.tag = tag;
+  }
+
+  set textContent(value: string) {
+    this.text = value;
+    this.children = [];
+  }
+
+  get textContent(): string {
+    if (this.children.length === 0) return this.text;
+    return this.children.map((child) => child.textContent).join('');
+  }
+
+  getAttribute(name: string): string {
+    if (name === 'href') return this.href;
+    if (name === 'target') return this.target;
+    if (name === 'rel') return this.rel;
+    return '';
+  }
+
+  setAttribute(): void {}
+
+  appendChild(node: StubNode): StubNode {
+    if (node.tag === '#fragment') {
+      for (const child of [...node.children]) this.appendChild(child);
+      node.children = [];
+      return node;
+    }
+    this.children.push(node);
+    return node;
+  }
+
+  matches(selector: string): boolean {
+    return selector === 'a' ? this.tag === 'a' : this.tag === selector;
+  }
+
+  querySelectorAll(selector: string): StubNode[] {
+    const found: StubNode[] = [];
+    for (const child of this.children) {
+      if (child.matches(selector)) found.push(child);
+      found.push(...child.querySelectorAll(selector));
+    }
+    return found;
+  }
+}
+
+class StubDoc {
+  createElement(tag: string): StubNode {
+    return new StubNode(this, tag);
+  }
+
+  createTextNode(text: string): StubNode {
+    const node = new StubNode(this, '#text');
+    node.textContent = text;
+    return node;
+  }
+
+  createDocumentFragment(): StubNode {
+    return new StubNode(this, '#fragment');
+  }
 }
 
 describe('parseMarkdown', () => {
@@ -150,6 +227,76 @@ describe('parseMarkdown', () => {
       parseMarkdown('[wiki](https://en.wikipedia.org/wiki/Foo_(bar))'),
     );
     assert.deepEqual(parenthetical.hrefs, ['https://en.wikipedia.org/wiki/Foo_(bar)']);
+  });
+
+  it('turns a bare email address and a bare https URL into links', () => {
+    const email = inspect(parseMarkdown('You can reach him at his professional email: zaidrehman3103@gmail.com.'));
+    assert.deepEqual(email.hrefs, ['mailto:zaidrehman3103@gmail.com']);
+    assert.match(email.text, /zaidrehman3103@gmail\.com/);
+
+    const site = inspect(
+      parseMarkdown('LinkedIn at https://www.linkedin.com/in/zaidrehmann/ today.'),
+    );
+    assert.deepEqual(site.hrefs, ['https://www.linkedin.com/in/zaidrehmann/']);
+    assert.match(site.text, /today/);
+
+    const already = inspect(
+      parseMarkdown('Write to [zaidrehman3103@gmail.com](mailto:zaidrehman3103@gmail.com).'),
+    );
+    assert.deepEqual(already.hrefs, ['mailto:zaidrehman3103@gmail.com']);
+  });
+
+  it('renders a mailto link and rejects unsafe or empty targets', () => {
+    const linked = inspect(parseMarkdown('Email [Zaid](mailto:zaidrehman3103@gmail.com) about the paper.'));
+    assert.deepEqual(linked.hrefs, ['mailto:zaidrehman3103@gmail.com']);
+
+    const spaced = inspect(parseMarkdown('[email]( mailto:zaidrehman3103@gmail.com )'));
+    assert.deepEqual(spaced.hrefs, ['mailto:zaidrehman3103@gmail.com']);
+
+    assert.equal(isSafeMailtoUrl('mailto:zaidrehman3103@gmail.com'), true);
+    assert.equal(isSafeHttpUrl('https://zaidrehman.vercel.app'), true);
+    assert.equal(isSafeChatUrl('https://example.com/paper'), true);
+    assert.equal(isSafeMailtoUrl('mailto:not-an-email'), false);
+    assert.equal(isSafeMailtoUrl('mailto:person@example.com?subject=Hello'), false);
+    assert.equal(isSafeHttpUrl('https://'), false);
+    assert.equal(isSafeHttpUrl('http://'), false);
+    assert.equal(isSafeChatUrl(''), false);
+    assert.equal(isSafeChatUrl('javascript:alert(1)'), false);
+    assert.equal(isSafeChatUrl('data:text/html,hi'), false);
+    assert.deepEqual(safeLinkAttributes('mailto:zaidrehman3103@gmail.com'), {
+      href: 'mailto:zaidrehman3103@gmail.com',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    });
+
+    const missing = inspect(parseMarkdown('Write to [Zaid]() today.'));
+    assert.deepEqual(missing.hrefs, []);
+    assert.match(missing.text, /\[Zaid\]\(\)/);
+
+    const malformed = inspect(parseMarkdown('See [the site](https://) please.'));
+    assert.deepEqual(malformed.hrefs, []);
+  });
+
+  it('mounts https and mailto anchors with a new tab and noreferrer', () => {
+    const doc = new StubDoc();
+    const host = doc.createElement('div');
+    mountMarkdown(
+      host as unknown as HTMLElement,
+      'Reach him at [zaidrehman3103@gmail.com](mailto:zaidrehman3103@gmail.com) or on [LinkedIn](https://www.linkedin.com/in/zaidrehmann/).',
+    );
+    const anchors = host.querySelectorAll('a');
+    assert.equal(anchors.length, 2);
+    assert.equal(anchors[0]?.getAttribute('href'), 'mailto:zaidrehman3103@gmail.com');
+    assert.equal(anchors[1]?.getAttribute('href'), 'https://www.linkedin.com/in/zaidrehmann/');
+    for (const anchor of anchors) {
+      assert.equal(anchor.getAttribute('target'), '_blank');
+      assert.equal(anchor.getAttribute('rel'), 'noopener noreferrer');
+    }
+
+    const hostile = doc.createElement('div');
+    mountMarkdown(hostile as unknown as HTMLElement, 'Do not [click](javascript:alert(1)).');
+    assert.equal(hostile.querySelectorAll('a').length, 0);
+    assert.match(hostile.textContent, /javascript:alert\(1\)/);
   });
 
   it('accepts a trimmed https link and rejects protocol tricks', () => {

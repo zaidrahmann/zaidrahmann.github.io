@@ -26,6 +26,8 @@ import { getSupabaseClient, probeConnection } from '../src/lib/supabase/client.t
 import { createGeminiClient } from '../src/lib/rag/embeddings.ts';
 import { retrieve } from '../src/lib/rag/retrieval.ts';
 import { generate } from '../src/lib/rag/generation.ts';
+import { authoritativeFactsForPrompt, tryDirectPersonalAnswer } from '../src/lib/rag/personal-facts.ts';
+import { composeVisitorChat } from '../src/lib/rag/visitor-response.ts';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -134,16 +136,38 @@ async function main(): Promise<void> {
       result.retrieval_keys = retrieval.chunks.map((c) => c.document_key);
       result.retrieval_hit = computeRetrievalHit(result, q);
 
-      // Generation
-      const t1 = Date.now();
-      const answer = await generate(client, config, q.question, retrieval);
-      result.generation_ms = Date.now() - t1;
-
-      result.answer_snippet = answer.answer.slice(0, 120);
-      result.abstained = answer.insufficient_context;
+      // Same visitor answer as POST /api/chat. Direct age and birthdate
+      // questions skip the model so a retrieved age cannot override the clock.
+      const now = new Date();
+      const direct = tryDirectPersonalAnswer(q.question, now);
+      let visitorAnswer: string;
+      if (direct) {
+        visitorAnswer = direct.answer;
+        result.abstained = direct.insufficient_context;
+      } else {
+        const t1 = Date.now();
+        const answer = await generate(
+          client,
+          config,
+          q.question,
+          retrieval,
+          undefined,
+          authoritativeFactsForPrompt(q.question, now),
+        );
+        result.generation_ms = Date.now() - t1;
+        const visitor = composeVisitorChat({
+          question: q.question,
+          now,
+          retrieval,
+          model: answer,
+        });
+        visitorAnswer = visitor.answer;
+        result.abstained = visitor.insufficient_context;
+      }
+      result.answer_snippet = visitorAnswer.slice(0, 120);
 
       if (q.expected_contains && q.expected_contains.length > 0) {
-        const lower = answer.answer.toLowerCase();
+        const lower = visitorAnswer.toLowerCase();
         result.answer_contains = q.expected_contains.every((s) => lower.includes(s.toLowerCase()));
       } else {
         result.answer_contains = true;

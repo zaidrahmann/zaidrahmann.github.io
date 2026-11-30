@@ -13,6 +13,12 @@ export const site = {
   url: "https://zaidrehman.vercel.app",
   email: "zaidrehman3103@gmail.com",
   /**
+   * Calendar date of birth. Month is 1–12.
+   * This is the only copy of the date. Do not store an age here;
+   * the assistant calculates completed years at request time.
+   */
+  dateOfBirth: { year: 2001, month: 3, day: 31 },
+  /**
    * Portraits shown in the hero, in order.
    * Files live in public/images/portraits/. The first entry is shown on load.
    */
