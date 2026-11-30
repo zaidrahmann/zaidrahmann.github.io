@@ -1,10 +1,41 @@
 ---
 import Section from "./Section.astro";
+import { publications } from "../data/publications";
 import { site } from "../data/site";
+
+const mukta = site.mentors.find((mentor) => mentor.name === "Dr. Jannatun Noor Mukta");
+const arefin = site.mentors.find((mentor) => mentor.name === "Prof. Dr. Mohammad Shamsul Arefin");
+const camPoem = publications.find((paper) => paper.id === "cam-poem");
 ---
 
 <Section id="about" title="About">
   <div class="max-w-[40rem] space-y-5">
-    {site.biography.map((paragraph) => <p class="leading-relaxed">{paragraph}</p>)}
+    <p class="leading-relaxed">
+      I completed my Bachelor of Science in Computer Science and Engineering at BRAC University in 2025. My undergraduate thesis, supervised by{" "}
+      {mukta ? (
+        <a class="name-link" href={mukta.href} target="_blank" rel="noopener noreferrer">{mukta.name}</a>
+      ) : (
+        "Dr. Jannatun Noor Mukta"
+      )}
+      , focused on gastrointestinal polyp segmentation and led to{" "}
+      {camPoem?.href ? (
+        <a class="name-link" href={camPoem.href} target="_blank" rel="noopener noreferrer">CAM-PoEm</a>
+      ) : (
+        "CAM-PoEm"
+      )}
+      , a research paper published in <em>Array</em>.
+    </p>
+    <p class="leading-relaxed">
+      I currently work as a Research Assistant at Chittagong University of Engineering and Technology under the supervision of{" "}
+      {arefin ? (
+        <a class="name-link" href={arefin.href} target="_blank" rel="noopener noreferrer">{arefin.name}</a>
+      ) : (
+        "Prof. Dr. Mohammad Shamsul Arefin"
+      )}
+      . Our project examines skill gaps and career readiness in undergraduate computing education, with a manuscript currently under review.
+    </p>
+    <p class="leading-relaxed">
+      Alongside my academic work, I am an AI Engineer, developing language-model systems for operational risk. This experience has shaped my interest in efficient and reliable AI systems, particularly the distributed and cloud infrastructure needed to support them at scale.
+    </p>
   </div>
 </Section>

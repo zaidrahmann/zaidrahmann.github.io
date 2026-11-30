@@ -75,14 +75,18 @@ function chunk(): RetrievedChunk {
   };
 }
 
-function chatReq(question: string, ip = '203.0.113.10'): Request {
+function chatReq(
+  question: string,
+  ip = '203.0.113.10',
+  extra: Record<string, unknown> = {},
+): Request {
   return new Request('http://localhost/api/chat', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-vercel-forwarded-for': ip,
     },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, ...extra }),
   });
 }
 
@@ -105,13 +109,14 @@ async function runChat(
     store?: MemoryRateLimitStore;
     ip?: string;
     spies?: PipelineSpies;
+    extra?: Record<string, unknown>;
   } = {},
 ): Promise<{ status: number; body: Record<string, unknown>; headers: Headers; spies: PipelineSpies }> {
   const config = opts.config ?? testConfig();
   const store = opts.store ?? new MemoryRateLimitStore();
   const calls = opts.spies ?? spies();
   const response = await handleChatRequest({
-    request: chatReq(question, opts.ip),
+    request: chatReq(question, opts.ip, opts.extra),
     requestId: 'test-req',
     config,
     supabase: {} as SupabaseClient,
@@ -276,6 +281,23 @@ describe('pipeline invocation', () => {
     assert.equal(calls.gemini, 0);
     assert.match(String(result.body['answer']), /scholar\.google\.com/);
     assert.doesNotMatch(String(result.body['answer']), /Ada Lovelace/i);
+  });
+
+  it('does not treat a previous turn as evidence for the next question', async () => {
+    const calls = spies();
+    const result = await runChat('Explain continuous batching and PagedAttention.', {
+      spies: calls,
+      extra: {
+        history: [
+          { role: 'user', content: 'Tell me about his LLM engineering experience.' },
+          { role: 'assistant', content: 'He has worked on LLM routing, caching, retrieval, and Redis.' },
+        ],
+      },
+    });
+    assert.equal(result.status, 200);
+    assert.equal(calls.retrieveQuestions[0], 'Explain continuous batching and PagedAttention.');
+    assert.doesNotMatch(calls.retrieveQuestions[0] ?? '', /Redis|routing/);
+    assert.doesNotMatch(String(result.body['answer']), /PagedAttention|continuous batching|KV cache/i);
   });
 });
 

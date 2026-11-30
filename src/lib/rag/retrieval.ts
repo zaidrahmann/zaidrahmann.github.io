@@ -38,6 +38,7 @@ const TRUSTED_HREFS: Record<string, string> = {
   'publications/bdroadrisk.md': 'https://doi.org/10.1109/i-smac70384.2026.11747566',
   'projects/documind-rag.md': 'https://github.com/zaidrahmann/DocuMind-RAG',
   'projects/fithoba.md': 'https://github.com/zaidrahmann/FitHoba',
+  'experience/sysonex.md': 'https://sysonex.com/',
   'experience/cuet.md': 'https://cuet.ac.bd/',
   'experience/sj-innovation.md': 'https://sjinnovation.com/',
 };

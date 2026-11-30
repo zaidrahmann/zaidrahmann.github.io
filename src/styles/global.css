@@ -98,6 +98,30 @@
     text-decoration-color: var(--color-accent-deep);
   }
 
+  .name-link {
+    color: var(--color-accent);
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .name-link:hover {
+    color: var(--color-accent-deep);
+  }
+
+  .text-action {
+    color: var(--color-accent-deep);
+    font-weight: 700;
+    text-decoration: none;
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+    border-radius: 0.15em;
+    padding: 0.02em 0.28em;
+  }
+
+  .text-action:hover {
+    color: var(--color-paper);
+    background: var(--color-accent);
+  }
+
   .title-link {
     color: var(--color-ink);
     text-decoration: none;

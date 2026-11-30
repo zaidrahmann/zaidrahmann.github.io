@@ -10,7 +10,7 @@ href: https://www.bracu.ac.bd/
 
 # Education
 
-**Degree:** B.Sc. in Computer Science
+**Degree:** Bachelor of Science in Computer Science
 
 **Institution:** BRAC University
 

@@ -5,6 +5,7 @@ category: experience
 canonical_source: src/data/experience.ts
 record_id: sysonex
 evidence_class: published
+href: https://sysonex.com/
 ---
 
 # Junior AI Engineer at Sysonex
@@ -12,6 +13,8 @@ evidence_class: published
 **Evidence class:** published (current role, as stated on the portfolio)
 
 **Organization:** Sysonex
+
+**Organization URL:** https://sysonex.com/
 
 **Location:** Dhaka, Bangladesh
 

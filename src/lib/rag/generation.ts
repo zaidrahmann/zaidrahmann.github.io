@@ -13,6 +13,7 @@
 import { GoogleGenAI, type GenerateContentConfig } from '@google/genai';
 import type { RagConfig } from './config.ts';
 import type { ModelAnswer, RetrievalResult } from './types.ts';
+import { OUT_OF_SCOPE_ANSWER } from './answer-scope.ts';
 import { SYSTEM_PROMPT, buildUserPrompt } from './prompts.ts';
 import { generateWithSonnet } from './sonnet.ts';
 import { validateModelAnswer } from './validation.ts';
@@ -32,9 +33,7 @@ export async function generate(
 ): Promise<ModelAnswer> {
   if (retrieval.abstained) {
     return {
-      answer:
-        "I don't have enough information in my knowledge base to answer that question. " +
-        "You may find more details on Zaid's portfolio or by contacting him directly.",
+      answer: OUT_OF_SCOPE_ANSWER,
       source_ids: [],
       insufficient_context: true,
       show_sources: null,

@@ -1,7 +1,7 @@
 export const education = {
   school: "BRAC University",
   schoolHref: "https://www.bracu.ac.bd/",
-  credential: "B.Sc. in Computer Science",
+  credential: "Bachelor of Science in Computer Science",
   location: "Dhaka, Bangladesh",
   dates: "2021 – 2025",
   details: [

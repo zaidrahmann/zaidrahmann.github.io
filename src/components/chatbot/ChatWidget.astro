@@ -906,6 +906,16 @@ const suggestions = [
     });
     closeBtn.addEventListener("click", () => closePanel());
 
+    // Allow external elements (e.g. the hero CTA) to open the panel via a
+    // custom event. If the panel is already open, focus the input instead.
+    document.addEventListener("portfolio-assistant:open", () => {
+      if (isOpen) {
+        if (window.matchMedia("(min-width: 641px)").matches) input.focus({ preventScroll: true });
+      } else {
+        openPanel();
+      }
+    });
+
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && isOpen) {
         event.preventDefault();

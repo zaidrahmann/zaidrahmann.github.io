@@ -214,13 +214,13 @@ export const publications: Publication[] = [
 
 export const publicationGroups: { label: string; items: Publication[] }[] = [
   {
-    label: "Journal",
+    label: "Journal articles",
     items: publications.filter(
       (item) => item.kind === "journal" && item.status !== "under-review",
     ),
   },
   {
-    label: "Conference",
+    label: "Conference papers",
     items: publications.filter(
       (item) => item.kind === "conference" && item.status !== "under-review",
     ),
@@ -230,3 +230,10 @@ export const publicationGroups: { label: string; items: Publication[] }[] = [
     items: publications.filter((item) => item.status === "under-review"),
   },
 ];
+
+/** IDs of the three publications shown on the homepage. */
+export const selectedPublicationIds = ["cam-poem", "spark-nids", "feature-envy"];
+
+export const selectedPublications = selectedPublicationIds
+  .map((id) => publications.find((p) => p.id === id))
+  .filter((p): p is Publication => p !== undefined);

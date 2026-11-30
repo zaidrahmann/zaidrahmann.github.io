@@ -7,6 +7,7 @@
  * policy. Contact values in a mixed answer are still taken from the directory.
  */
 
+import { groundVisitorAnswer } from './grounding.ts';
 import {
   PORTFOLIO_TIME_ZONE,
   ageAtInstant,
@@ -120,12 +121,21 @@ export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody 
 
   const model = input.model;
   const chunks = input.retrieval?.chunks ?? [];
-  const refs = buildSourceReferences(chunks, model?.source_ids ?? []);
   const rawAnswer = model?.answer ?? '';
   const stripped = withoutTrailingSourceList(rawAnswer);
   let answer = stripped.length > 0 ? stripped : rawAnswer;
 
   if (privacy.matched) answer = omitPrivateDisclosures(answer);
+
+  const grounded = groundVisitorAnswer(asked, chunks, answer, model?.source_ids ?? []);
+  answer = grounded.answer;
+  const modelIds = model?.source_ids ?? [];
+  const citedIds = grounded.insufficient
+    ? ['__ungrounded__']
+    : grounded.sourceIds.length > 0
+      ? [...grounded.sourceIds]
+      : modelIds;
+  const refs = buildSourceReferences(chunks, citedIds);
 
   if (asksForCurrentAge(asked)) {
     const today = calendarDateInTimeZone(now, PORTFOLIO_TIME_ZONE);
@@ -156,6 +166,6 @@ export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody 
   return {
     answer,
     sources,
-    insufficient_context: model?.insufficient_context ?? true,
+    insufficient_context: grounded.insufficient || (model?.insufficient_context ?? false),
   };
 }

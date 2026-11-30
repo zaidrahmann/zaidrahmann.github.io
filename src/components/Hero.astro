@@ -27,8 +27,23 @@ const familyName = familyParts.join(" ");
             }
           </p>
         </div>
+
         <div class="mt-7 max-sm:order-3 sm:mt-8">
-          <p class="max-w-[38rem] text-[1.05rem] leading-[1.7]">{site.intro}</p>
+          <p class="max-w-[38rem] text-[1.05rem] leading-[1.7]">{site.introParagraphs[0]}</p>
+
+          <p class="mt-5 max-w-[38rem] text-[0.98rem] leading-relaxed">
+            For research collaborations or academic discussions, feel free to reach out via{" "}
+            <a class="text-action" href={`mailto:${site.email}`}>email</a>
+            {" "}or connect with my{" "}
+            <button
+              id="hero-chat-open"
+              type="button"
+              class="text-action cursor-pointer border-0 font-[inherit]"
+              aria-controls="chat-panel"
+              aria-label="Open portfolio assistant"
+            >AI assistant</button>.
+          </p>
+
           <ul class="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[0.98rem]">
             {
               profiles.map((profile) => (
@@ -46,10 +61,10 @@ const familyName = familyParts.join(" ");
               {
                 cvAvailable ? (
                   <a class="text-link" href={site.cvPath} download={site.cvFilename}>
-                    Download CV
+                    CV
                   </a>
                 ) : (
-                  <a class="text-link" href="#cv">
+                  <a class="text-link" href={`mailto:${site.email}`} aria-label="Request CV by email">
                     CV
                   </a>
                 )
@@ -98,6 +113,7 @@ const familyName = familyParts.join(" ");
 </section>
 
 <script>
+  // Portrait carousel
   const figures = document.querySelectorAll<HTMLElement>(".portrait");
 
   figures.forEach((figure) => {
@@ -120,4 +136,14 @@ const familyName = familyParts.join(" ");
     figure.querySelector(".portrait-prev")?.addEventListener("click", () => show(index - 1));
     figure.querySelector(".portrait-next")?.addEventListener("click", () => show(index + 1));
   });
+
+  // Hero "talk to my AI assistant" CTA — dispatches the custom event the
+  // ChatWidget script listens for. The widget's own toggle button is
+  // unchanged and remains the only panel; this just opens it.
+  const heroChatBtn = document.getElementById("hero-chat-open");
+  if (heroChatBtn) {
+    heroChatBtn.addEventListener("click", () => {
+      document.dispatchEvent(new CustomEvent("portfolio-assistant:open"));
+    });
+  }
 </script>

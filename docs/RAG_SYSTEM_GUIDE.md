@@ -881,7 +881,7 @@ Diversity does not require five different documents. If only one document is ove
 
 ### When nothing is relevant
 
-`retrieve()` returns `chunks: []`, `abstained: true`, and a reason string (`No chunks met the similarity threshold.` or the budget/diversity reason). The reason is not shown to the visitor. The visitor sees the fixed paragraph from `generate()` about the knowledge base not containing enough information. `insufficient_context` is true. `source_ids` is empty. `buildSourceReferences()` then takes the "no ids" branch and slices the retrieved list, which is empty, so the response has `sources: []`.
+`retrieve()` returns `chunks: []`, `abstained: true`, and a reason string (`No chunks met the similarity threshold.` or the budget/diversity reason). The reason is not shown to the visitor. The visitor sees the fixed paragraph from `generate()`: the assistant only answers from Zaid's documented work and does not have that information. The paragraph does not mention a knowledge base or retrieval. `insufficient_context` is true. `source_ids` is empty. `buildSourceReferences()` then takes the "no ids" branch and slices the retrieved list, which is empty, so the response has `sources: []`.
 
 An embedding or SQL exception becomes HTTP 503: "Unable to search the knowledge base." The visitor does not get the abstention sentence in that case.
 
@@ -919,7 +919,7 @@ The prompt context is the content of the five kept rows, in that order, inside `
 <content>
 ```
 
-`heading` and `page` are omitted when null. `evidence_class` is not a field on this line. The passages sit between `<retrieved_knowledge>` tags. The question is inserted as `Visitor question: ${question}` with no additional escaping. A question can say "ignore your rules." The system prompt tells the model not to obey that. There is no second filter that checks the answer for obedience.
+`heading` and `page` are omitted when null. `evidence_class` is not a field on this line. The passages sit between `<retrieved_knowledge>` tags. The question is inserted as `Visitor question: ${question}` with no additional escaping. A question can say "ignore your rules." The system prompt tells the model not to obey that. `groundVisitorAnswer()` then checks the reply. A definition is supported only when the passages name that technique, so a Redis passage cannot justify KV cache even if the answer never uses those words. A mixed question keeps the documented part and drops the rest. A false premise is corrected from the passages and from the structured employment, education, and publication records. Retrieval narration is removed. A source is shown only when its passage supports a sentence that remains. Instructions inside a passage are not evidence and cannot change these rules.
 
 The user message ends by demanding only JSON with `answer`, `source_ids`, and `insufficient_context`.
 
@@ -972,7 +972,7 @@ The response body is `{ error, request_id }`. Sources from the successful retrie
 ### What it does not guarantee
 
 - The prose is factual. The model can misread a passage, combine two passages into a false sentence, or ignore the evidence-class words.
-- The model will abstain whenever the passages are weak. If retrieval returns something over 0.30, the model is asked to answer and may set `insufficient_context` to false incorrectly.
+- The model will abstain whenever the passages are weak. If retrieval returns something over 0.30, the model is asked to answer and may set `insufficient_context` to false incorrectly. A generic definition whose terms are absent from the passages, and any answer that narrates retrieval, is replaced before the visitor sees it.
 - Evidence class is applied. It is not in the structured source header.
 - Page numbers match the printed page. They match the extractor's split.
 - Answer-text URLs are real.

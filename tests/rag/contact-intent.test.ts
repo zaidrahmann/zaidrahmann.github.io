@@ -499,7 +499,7 @@ describe('grounding, fallback, and the research path', () => {
       document_key: 'publications/cam-poem.md',
       title: 'CAM-PoEm',
       category: 'publication',
-      content: 'Dice 0.9161 on Kvasir-SEG. Call +880 1711 123456 for the weights.',
+      content: 'It uses a contour-aware Mamba bottleneck. Dice 0.9161 on Kvasir-SEG. Call +880 1711 123456 for the weights.',
     });
     const body = composeVisitorChat({
       question,

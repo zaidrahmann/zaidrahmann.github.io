@@ -149,7 +149,7 @@ const education = chunk({
   title: 'Education — BRAC University',
   category: 'education',
   heading: 'Academic Record',
-  content: 'B.Sc. in Computer Science at BRAC University. CGPA 3.53/4.00.',
+  content: 'Bachelor of Science in Computer Science at BRAC University. CGPA 3.53/4.00.',
 });
 
 const paper = chunk({
@@ -262,10 +262,14 @@ describe('documentary questions keep real citations', () => {
   });
 
   it('cites a technical implementation question when a passage supports it', () => {
+    const implemented = chunk({
+      ...paper,
+      content: 'It uses a contour-aware Mamba bottleneck.',
+    });
     const body = ask(
       'How is the CAM-PoEm model implemented?',
-      [paper],
-      answered('It uses a contour-aware Mamba bottleneck in PyTorch.', [paper.id], false),
+      [implemented],
+      answered('It uses a contour-aware Mamba bottleneck.', [paper.id], false),
     );
     assert.equal(body.sources.length, 1);
     const view = rendered(body.answer, body.sources);

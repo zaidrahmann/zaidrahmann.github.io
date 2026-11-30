@@ -1,0 +1,81 @@
+---
+/**
+ * SelectedPublications.astro
+ *
+ * Shows three highlighted publications on the homepage. Each entry renders
+ * only the bibliographic line — title, authors, venue, year — with no
+ * summaries or metric strings. A "All publications" link leads to /publications.
+ */
+import Section from "./Section.astro";
+import { selectedPublications } from "../data/publications";
+import { selfName } from "../data/site";
+
+const statusLabel: Record<string, string> = {
+  published: "",
+  accepted: "Accepted. ",
+  "under-review": "Under review. ",
+};
+---
+
+<Section id="publications" title="Selected publications">
+  <ol>
+    {
+      selectedPublications.map((paper, i) => {
+        const venue = [
+          `${statusLabel[paper.status] ?? ""}${paper.venue}`,
+          paper.year,
+          paper.pages ? `pp. ${paper.pages}` : "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+        return (
+          <li class="border-t border-line py-5">
+            <article class="grid grid-cols-[1.6rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[2rem_minmax(0,1fr)]">
+              <p class="pt-0.5 font-serif text-muted">{i + 1}</p>
+              <div class="min-w-0">
+                <h3 class="font-serif text-[1.05rem] font-normal leading-snug tracking-[-0.015em] text-ink">
+                  {paper.href ? (
+                    <a
+                      class="title-link"
+                      href={paper.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {paper.title}
+                    </a>
+                  ) : (
+                    paper.title
+                  )}
+                </h3>
+                <p class="mt-1.5 text-[0.95rem] leading-relaxed">
+                  {paper.authors.map((author, authorIndex) => (
+                    <>
+                      {authorIndex > 0 &&
+                        (paper.authors.length === 2
+                          ? " and "
+                          : authorIndex === paper.authors.length - 1
+                            ? ", and "
+                            : ", ")}
+                      {author === selfName ? (
+                        <strong class="font-semibold">{author}</strong>
+                      ) : (
+                        author
+                      )}
+                    </>
+                  ))}
+                </p>
+                <p class="mt-1 text-[0.9rem] leading-relaxed text-muted">
+                  <em class="not-italic sm:italic">{venue}</em>
+                </p>
+              </div>
+            </article>
+          </li>
+        );
+      })
+    }
+  </ol>
+  <p class="mt-6 text-[0.98rem]">
+    <a class="text-link" href="/publications">All publications</a>
+  </p>
+</Section>

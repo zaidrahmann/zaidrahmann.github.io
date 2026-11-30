@@ -1,6 +1,11 @@
 ---
 import Section from "./Section.astro";
 import { education } from "../data/education";
+import { site } from "../data/site";
+
+// Find Dr. Mukta's profile URL from the mentors list so the supervisor link
+// stays consistent with the About section. Fall back gracefully if not found.
+const muktaMentor = site.mentors.find((m) => m.name === "Dr. Jannatun Noor Mukta");
 ---
 
 <Section id="education" title="Education">
@@ -28,7 +33,20 @@ import { education } from "../data/education";
         </ul>
         <p class="mt-4 max-w-[38rem] leading-relaxed">
           <span class="text-muted">Thesis. </span>
-          {education.thesis.title} Supervisor: {education.thesis.supervisor}.
+          {education.thesis.title}{" "}
+          Supervisor:{" "}
+          {muktaMentor ? (
+            <a
+              class="text-link"
+              href={muktaMentor.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {education.thesis.supervisor}
+            </a>
+          ) : (
+            education.thesis.supervisor
+          )}.
         </p>
       </div>
     </div>

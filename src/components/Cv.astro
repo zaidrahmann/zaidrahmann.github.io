@@ -14,9 +14,10 @@ import { site } from "../data/site";
         <span class="text-muted"> (PDF)</span>
       </p>
     ) : (
-      <p class="max-w-[38rem] leading-relaxed text-muted">
-        The CV PDF is not in this copy of the site. Place {site.cvFilename} in
-        public/documents/ and rebuild.
+      <p class="text-[1.05rem]">
+        <a class="text-link" href={`mailto:${site.email}`}>
+          Email me to request a CV.
+        </a>
       </p>
     )
   }

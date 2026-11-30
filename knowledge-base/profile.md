@@ -9,7 +9,7 @@ evidence_class: published
 
 # Zaid Rehman
 
-**Role:** Computer Science Graduate | Research Assistant
+**Role:** Computer Science Graduate | Research Assistant | AI Engineer
 
 **Public email:** zaidrehman3103@gmail.com
 

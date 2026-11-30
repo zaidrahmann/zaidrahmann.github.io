@@ -50,8 +50,13 @@ export const news: NewsItem[] = [
   {
     date: "Jul 2026",
     parts: [
+      { text: "Joined " },
       {
-        text: "Joined Sysonex as a Junior AI Engineer, working on language-model systems for operational risk.",
+        text: "Sysonex",
+        href: "https://sysonex.com/",
+      },
+      {
+        text: " as an AI Engineer, working on language-model systems for operational risk.",
       },
     ],
   },

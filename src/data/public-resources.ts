@@ -115,6 +115,7 @@ for (const project of projects) {
 }
 
 const EXPERIENCE_KEYS: Record<string, string> = {
+  Sysonex: 'experience/sysonex.md',
   'Chittagong University of Engineering and Technology': 'experience/cuet.md',
   'SJ Innovation LLC': 'experience/sj-innovation.md',
 };
