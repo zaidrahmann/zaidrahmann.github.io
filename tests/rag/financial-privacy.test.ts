@@ -103,6 +103,12 @@ function expectFinancial(question: string, category: string): void {
 }
 
 describe('private financial questions', () => {
+  it('redirects one-word financial lookups', () => {
+    expectFinancial('salary', 'salary');
+    expectFinancial('earnings', 'earnings');
+    expectFinancial('net worth', 'net_worth');
+  });
+
   it('redirects salary, wealth, savings, assets, debt, and spending questions', () => {
     expectFinancial('How much does he earn?', 'earnings');
     expectFinancial('What is his monthly salary?', 'salary');

@@ -193,6 +193,28 @@ describe('directory lookups when the LLM budget is exhausted', () => {
 });
 
 describe('pipeline invocation', () => {
+  it('performs zero retrieval, Gemini, or Sonnet calls for a one-word contact lookup', async () => {
+    const config = testConfig();
+    const store = new MemoryRateLimitStore();
+    const calls = spies();
+    const result = await runChat('email', { config, store, spies: calls });
+    assert.equal(result.status, 200);
+    assert.equal(
+      result.body['answer'],
+      `You can reach him at his professional email: [${EMAIL}](mailto:${EMAIL}).`,
+    );
+    assert.equal(calls.retrieve, 0);
+    assert.equal(calls.generate, 0);
+    assert.equal(calls.gemini, 0);
+    const visitorKey = getVisitorKey(chatReq('email'), config.rateLimitSecret);
+    assert.equal(store.count(visitorKey), 0);
+    assert.equal(store.count('__global__'), 0);
+    assert.equal(store.count(`dir:d:${visitorKey}`), 1);
+    const log = calls.logs.at(-1);
+    assert.equal(log?.requestCategory, 'directory');
+    assert.equal(log?.modelProvider, 'none');
+  });
+
   it('performs zero retrieval, Gemini, or Sonnet calls for a contact lookup', async () => {
     const calls = spies();
     const result = await runChat('Give me his email.', { spies: calls });

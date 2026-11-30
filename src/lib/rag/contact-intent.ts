@@ -61,6 +61,132 @@ const PROFILE_CHANNELS = new Set<ChannelId>([
   'website',
 ]);
 
+/**
+ * Whole-message aliases. Only the normalized phrase may match — never a
+ * substring of a longer question. "email" is a lookup; "explain email
+ * authentication" is not.
+ */
+const DIRECTORY_ALIASES = new Map<string, ChannelId>([
+  ['email', 'email'],
+  ['e mail', 'email'],
+  ['mail', 'email'],
+  ['his email', 'email'],
+  ['his e mail', 'email'],
+  ['his mail', 'email'],
+  ['email address', 'email'],
+  ['e mail address', 'email'],
+  ['his email address', 'email'],
+  ['contact email', 'email'],
+  ['professional email', 'email'],
+  ['his professional email', 'email'],
+  ['professional email address', 'email'],
+
+  ['linkedin', 'linkedin'],
+  ['linked in', 'linkedin'],
+  ['his linkedin', 'linkedin'],
+  ['his linked in', 'linkedin'],
+  ['linkedin profile', 'linkedin'],
+  ['linked in profile', 'linkedin'],
+  ['linkedin link', 'linkedin'],
+  ['linked in link', 'linkedin'],
+  ['his linkedin profile', 'linkedin'],
+  ['his linkedin link', 'linkedin'],
+
+  ['github', 'github'],
+  ['git hub', 'github'],
+  ['his github', 'github'],
+  ['his git hub', 'github'],
+  ['github profile', 'github'],
+  ['git hub profile', 'github'],
+  ['github link', 'github'],
+  ['git hub link', 'github'],
+  ['his github profile', 'github'],
+  ['his github link', 'github'],
+
+  ['scholar', 'google_scholar'],
+  ['google scholar', 'google_scholar'],
+  ['his scholar', 'google_scholar'],
+  ['his google scholar', 'google_scholar'],
+  ['scholar profile', 'google_scholar'],
+  ['scholar link', 'google_scholar'],
+  ['google scholar profile', 'google_scholar'],
+  ['google scholar link', 'google_scholar'],
+  ['his scholar profile', 'google_scholar'],
+  ['his google scholar link', 'google_scholar'],
+
+  ['orcid', 'orcid'],
+  ['his orcid', 'orcid'],
+  ['orcid profile', 'orcid'],
+  ['orcid link', 'orcid'],
+  ['his orcid profile', 'orcid'],
+
+  ['researchgate', 'researchgate'],
+  ['research gate', 'researchgate'],
+  ['his researchgate', 'researchgate'],
+  ['his research gate', 'researchgate'],
+  ['researchgate profile', 'researchgate'],
+  ['research gate profile', 'researchgate'],
+  ['researchgate link', 'researchgate'],
+  ['research gate link', 'researchgate'],
+
+  ['website', 'website'],
+  ['personal website', 'website'],
+  ['portfolio', 'website'],
+  ['personal portfolio', 'website'],
+  ['his website', 'website'],
+  ['his portfolio', 'website'],
+  ['portfolio link', 'website'],
+  ['website link', 'website'],
+  ['personal site', 'website'],
+
+  ['cv', 'cv'],
+  ['c v', 'cv'],
+  ['resume', 'cv'],
+  ['his cv', 'cv'],
+  ['his resume', 'cv'],
+  ['cv link', 'cv'],
+  ['resume link', 'cv'],
+  ['download cv', 'cv'],
+  ['download resume', 'cv'],
+  ['curriculum vitae', 'cv'],
+
+  ['phone', 'phone'],
+  ['mobile', 'phone'],
+  ['telephone', 'phone'],
+  ['cellphone', 'phone'],
+  ['cell phone', 'phone'],
+  ['his phone', 'phone'],
+  ['his mobile', 'phone'],
+  ['phone number', 'phone'],
+  ['mobile number', 'phone'],
+]);
+
+function normalizeLookupPhrase(question: string): string {
+  return question
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['’`]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9+#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function exactDirectoryChannel(question: string): ChannelId | null {
+  return DIRECTORY_ALIASES.get(normalizeLookupPhrase(question)) ?? null;
+}
+
+function asksForOwnedProfile(question: string): boolean {
+  return (
+    /\b(?:his|zaid(?:'s)?|your)\b/i.test(question) ||
+    /\b(?:give|send|show|share|provide)\b/i.test(question) ||
+    /\b(?:can|could|would)\s+you\b/i.test(question) ||
+    /\bcan\s+i\b/i.test(question) ||
+    /\bdoes\s+(?:he|zaid)\s+have\b/i.test(question) ||
+    /\bdo\s+you\s+have\b/i.test(question)
+  );
+}
+
 const CHANNEL_RULES: { id: ChannelId; pattern: RegExp }[] = [
   { id: 'google_scholar', pattern: /\bgoogle\s+scholar\b|\bscholar\s+profile\b/i },
   { id: 'linkedin', pattern: /\blinked\s*in\b/i },
@@ -225,6 +351,9 @@ function asksForCitedSources(question: string): boolean {
 }
 
 function detectChannels(question: string): ChannelId[] {
+  const alias = exactDirectoryChannel(question);
+  if (alias) return [alias];
+
   const found: { id: ChannelId; index: number }[] = [];
   for (const rule of CHANNEL_RULES) {
     const match = rule.pattern.exec(question);
@@ -244,7 +373,10 @@ function detectChannels(question: string): ChannelId[] {
     if (id === 'email') {
       return isAsking(question) || /\b(?:e-?mail\s+(?:him|zaid)|his\s+e-?mail|mail\s+(?:him|zaid))\b/i.test(question);
     }
-    if (id === 'name' || id === 'website' || PROFILE_CHANNELS.has(id)) return isAsking(question);
+    if (id === 'name' || id === 'website' || PROFILE_CHANNELS.has(id)) {
+      if (wantsPlatformGloss(question) && !asksForOwnedProfile(question)) return false;
+      return isAsking(question);
+    }
     return true;
   });
 }
@@ -333,6 +465,7 @@ function uniqueIntents(intents: ContactIntent[]): ContactIntent[] {
 
 export function analyzeContact(question: string): ContactAnalysis {
   const text = normalizeQuestion(question);
+  const alias = exactDirectoryChannel(question);
   const channels = detectChannels(text);
   const directory = directoryMode(text);
   const publicationIds = matchPublicationIds(text);
@@ -358,7 +491,9 @@ export function analyzeContact(question: string): ContactAnalysis {
   const resolved = uniqueIntents(intents);
   const matched = resolved.length > 0;
   const platformGloss = wantsPlatformGloss(text);
-  const deterministic = matched && !needsKnowledge(text, publicationIds, channels, resolved, platformGloss);
+  const deterministic = alias
+    ? matched
+    : matched && !needsKnowledge(text, publicationIds, channels, resolved, platformGloss);
 
   return {
     matched,

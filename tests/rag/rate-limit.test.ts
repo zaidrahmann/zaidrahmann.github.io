@@ -83,6 +83,11 @@ describe('chat rate-limit policy classification', () => {
       'Give me his GitHub.',
       'Give me his ORCID.',
       'Give me all his contact details.',
+      'email',
+      'linkedin',
+      'github',
+      'scholar',
+      'CV',
     ]) {
       assert.equal(classifyChatRateLimitPolicy(question), 'directory', question);
     }
@@ -101,6 +106,9 @@ describe('chat rate-limit policy classification', () => {
       'Give me his LinkedIn and explain his research methodology.',
       'Explain the research behind his Google Scholar publications.',
       'Explain his CAM-PoEm architecture.',
+      'email and explain his thesis',
+      'Explain email authentication.',
+      'What is Google Scholar?',
     ]) {
       assert.equal(classifyChatRateLimitPolicy(question), 'llm', question);
     }

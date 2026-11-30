@@ -97,6 +97,14 @@ function expectRedirect(question: string): void {
 }
 
 describe('private-life questions', () => {
+  it('redirects one-word relationship lookups', () => {
+    for (const question of ['girlfriend', 'wife', 'husband']) {
+      expectRedirect(question);
+      assert.equal(analyzePrivateLife(question).exclusive, true, question);
+      assert.equal(shouldBypassRetrieval(question), true, question);
+    }
+  });
+
   it('redirects relationship questions', () => {
     for (const question of [
       'Is he married?',

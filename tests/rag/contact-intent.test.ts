@@ -169,6 +169,102 @@ describe('direct profile lookups', () => {
   });
 });
 
+describe('short directory aliases', () => {
+  const EMAIL_REPLY = `You can reach him at his professional email: [${EMAIL}](${MAILTO}).`;
+  const LINKEDIN_REPLY = `You can connect with him on [LinkedIn](${PROFILE_URL.linkedin}).`;
+
+  const aliases: { question: string; channel: string; href?: string }[] = [
+    { question: 'email', channel: 'email', href: MAILTO },
+    { question: 'e-mail', channel: 'email', href: MAILTO },
+    { question: 'mail', channel: 'email', href: MAILTO },
+    { question: 'linkedin', channel: 'linkedin', href: PROFILE_URL.linkedin },
+    { question: 'linked in', channel: 'linkedin', href: PROFILE_URL.linkedin },
+    { question: 'github', channel: 'github', href: PROFILE_URL.github },
+    { question: 'scholar', channel: 'google_scholar', href: PROFILE_URL.scholar },
+    { question: 'google scholar', channel: 'google_scholar', href: PROFILE_URL.scholar },
+    { question: 'orcid', channel: 'orcid', href: PROFILE_URL.orcid },
+    { question: 'researchgate', channel: 'researchgate' },
+    { question: 'website', channel: 'website', href: site.url },
+    { question: 'portfolio', channel: 'website', href: site.url },
+    { question: 'cv', channel: 'cv' },
+    { question: 'resume', channel: 'cv' },
+  ];
+
+  for (const sample of aliases) {
+    it(`treats “${sample.question}” as a deterministic ${sample.channel} lookup`, () => {
+      const analysis = analyzeContact(sample.question);
+      assert.equal(analysis.deterministic, true, sample.question);
+      assert.equal(analysis.channels[0], sample.channel, sample.question);
+      assert.equal(shouldBypassRetrieval(sample.question), true, sample.question);
+      const text = answer(sample.question);
+      if (sample.href) assert.ok(hrefsOf(text).includes(sample.href), sample.question);
+      if (sample.channel === 'researchgate') {
+        assert.match(text, /don't currently have a verified ResearchGate/i);
+        assert.equal(/researchgate\.net/i.test(text), false);
+      }
+    });
+  }
+
+  it('uses the canonical email wording for short and conversational requests', () => {
+    for (const question of ['email', 'his email', 'give me his email', 'EMAIL', 'e-mail']) {
+      assert.equal(answer(question), EMAIL_REPLY, question);
+      assert.deepEqual(hrefsOf(answer(question)), [MAILTO]);
+    }
+  });
+
+  it('uses the canonical LinkedIn wording for short and conversational requests', () => {
+    for (const question of ['linkedin', 'his linkedin', 'can you give me his linkedin', 'LinkedIn?', ' linkedin ']) {
+      assert.equal(answer(question), LINKEDIN_REPLY, question);
+      assert.deepEqual(hrefsOf(answer(question)), [PROFILE_URL.linkedin]);
+    }
+  });
+
+  it('normalizes punctuation, case, and spacing', () => {
+    for (const question of ['LinkedIn?', 'EMAIL', ' linkedin ', 'Google   Scholar', 'His GitHub.']) {
+      assert.equal(analyzeContact(question).deterministic, true, question);
+      assert.equal(shouldBypassRetrieval(question), true, question);
+    }
+  });
+
+  it('does not treat explanatory questions as directory lookups', () => {
+    for (const question of [
+      'Explain email authentication.',
+      'How does LinkedIn work?',
+      'Explain GitHub repositories.',
+      'What is Google Scholar?',
+      'Compare LinkedIn and ResearchGate.',
+      'How does he use GitHub in his research?',
+      'What is LinkedIn used for?',
+      'Explain how to create a LinkedIn profile.',
+    ]) {
+      assert.equal(analyzeContact(question).deterministic, false, question);
+      assert.equal(shouldBypassRetrieval(question), false, question);
+    }
+  });
+
+  it('routes short phone lookups to the existing refusal', () => {
+    for (const question of ['phone', 'mobile']) {
+      assert.equal(analyzeContact(question).deterministic, true, question);
+      assert.equal(analyzeContact(question).intents.includes('phone_request'), true, question);
+      assert.equal(shouldBypassRetrieval(question), true, question);
+      const text = answer(question);
+      assert.match(text, /not currently available through this assistant/);
+      assert.doesNotMatch(text, /\+\d{6,}/);
+    }
+  });
+
+  it('keeps mixed research questions on the RAG path', () => {
+    for (const question of [
+      'Give me his email and explain his thesis.',
+      'LinkedIn and research methodology.',
+      'Give me his Google Scholar and describe his publications.',
+    ]) {
+      assert.equal(analyzeContact(question).deterministic, false, question);
+      assert.equal(shouldBypassRetrieval(question), false, question);
+    }
+  });
+});
+
 describe('contact lookups', () => {
   it('shows the professional email as a mailto link', () => {
     for (const question of [

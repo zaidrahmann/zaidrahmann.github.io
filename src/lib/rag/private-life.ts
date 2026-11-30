@@ -149,6 +149,58 @@ function normalize(question: string): string {
     .trim();
 }
 
+function normalizeLookupPhrase(question: string): string {
+  return question
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['’`]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9+#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const RELATIONSHIP_ALIASES = new Set([
+  'girlfriend',
+  'boyfriend',
+  'wife',
+  'husband',
+  'spouse',
+  'fiance',
+  'fiancee',
+]);
+
+const FINANCIAL_ALIASES = new Map<string, FinancialCategory>([
+  ['salary', 'salary'],
+  ['earnings', 'earnings'],
+  ['net worth', 'net_worth'],
+]);
+
+function exactPrivateAlias(question: string): PrivateLifeAnalysis | null {
+  const key = normalizeLookupPhrase(question);
+  if (!key) return null;
+  if (RELATIONSHIP_ALIASES.has(key)) {
+    return {
+      matched: true,
+      exclusive: true,
+      categories: ['relationship'],
+      financial: [],
+      remainder: '',
+    };
+  }
+  const financial = FINANCIAL_ALIASES.get(key);
+  if (financial) {
+    return {
+      matched: true,
+      exclusive: true,
+      categories: ['private_financial_information'],
+      financial: [financial],
+      remainder: '',
+    };
+  }
+  return null;
+}
+
 function any(patterns: readonly RegExp[], text: string): boolean {
   return patterns.some((pattern) => pattern.test(text));
 }
@@ -250,6 +302,9 @@ function meaningful(text: string): boolean {
 }
 
 export function analyzePrivateLife(question: string): PrivateLifeAnalysis {
+  const alias = exactPrivateAlias(question);
+  if (alias) return alias;
+
   const clauses = splitClauses(question);
   const financialClauses = clauses.filter((clause) => isFinancialClause(clause));
   const personalClauses = clauses.filter((clause) => isPersonalClause(clause));
