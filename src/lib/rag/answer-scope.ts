@@ -1,14 +1,11 @@
 /**
- * Keeps portfolio answers inside Zaid's documented work.
- *
- * A general definition such as "explain KV cache" must not be taught from
- * the model's own knowledge, even when a retrieved passage mentions a
- * related word such as Redis or caching. The visitor also must not see
- * narration of retrieval, passages, or what the documents failed to contain.
+ * Advice and recommendation questions stay outside the assistant.
+ * A general technical explanation is allowed. Claims about Zaid are not.
+ * The visitor also must not see narration of retrieval.
  */
 
 export const OUT_OF_SCOPE_ANSWER =
-  "I only answer from Zaid's documented academic and professional work, and I don't have that information there. Ask about a project, publication, or research interest if you'd like something from his portfolio.";
+  "I can explain a general technical topic or answer from Zaid's portfolio. I don't have a recommendation on that.";
 
 const RETRIEVAL_NARRATION = [
   /\bretrieved knowledge\b/i,

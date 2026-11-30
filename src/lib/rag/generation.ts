@@ -2,7 +2,8 @@
  * Grounded answer generation.
  *
  * generate() accepts a RetrievalResult and returns a validated ModelAnswer.
- * It never calls a model when retrieval abstained.
+ * An empty retrieval still calls the model, so a general explanation can be
+ * written. Claims about Zaid are checked afterwards against the passages.
  *
  * Local dev uses Azure Anthropic Sonnet when those endpoints are configured.
  * Otherwise, and on every Vercel runtime, answers come from Gemini.
@@ -13,7 +14,6 @@
 import { GoogleGenAI, type GenerateContentConfig } from '@google/genai';
 import type { RagConfig } from './config.ts';
 import type { ModelAnswer, RetrievalResult } from './types.ts';
-import { OUT_OF_SCOPE_ANSWER } from './answer-scope.ts';
 import { SYSTEM_PROMPT, buildUserPrompt } from './prompts.ts';
 import { generateWithSonnet } from './sonnet.ts';
 import { validateModelAnswer } from './validation.ts';
@@ -31,15 +31,6 @@ export async function generate(
   externalSignal?: AbortSignal,
   authoritativeFacts?: string | null,
 ): Promise<ModelAnswer> {
-  if (retrieval.abstained) {
-    return {
-      answer: OUT_OF_SCOPE_ANSWER,
-      source_ids: [],
-      insufficient_context: true,
-      show_sources: null,
-    };
-  }
-
   const userPrompt = buildUserPrompt(question, retrieval.chunks, authoritativeFacts);
 
   const generationConfig: GenerateContentConfig = {

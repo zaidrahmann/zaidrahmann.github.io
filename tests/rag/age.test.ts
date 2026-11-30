@@ -114,18 +114,18 @@ describe('visitor age answer', () => {
   it('uses the portfolio birthdate: 25 on 30 November 2026, with no sources', () => {
     assert.deepEqual(portfolioBirthDate(), BIRTH);
     const answer = ageAnswer(NOON_30_NOV_2026);
-    assert.match(answer, /\b25 years old\b/);
-    assert.match(answer, /30 November 2026/);
+    assert.match(answer, /\bZaid is 25 years old\b/);
+    assert.doesNotMatch(answer, /30 November 2026/);
     assert.doesNotMatch(answer, /\b24\b/);
   });
 
   it('stays 25 through 30 March 2027 and turns 26 on the birthday', () => {
-    assert.match(ageAnswer(new Date('2027-03-30T06:00:00.000Z')), /\b25 years old\b/);
-    assert.match(ageAnswer(new Date('2027-03-30T06:00:00.000Z')), /30 March 2027/);
-    assert.match(ageAnswer(new Date('2027-03-30T18:00:00.000Z')), /\b26 years old\b/);
-    assert.match(ageAnswer(new Date('2027-03-30T18:00:00.000Z')), /31 March 2027/);
-    assert.match(ageAnswer(new Date('2027-04-01T06:00:00.000Z')), /\b26 years old\b/);
-    assert.match(ageAnswer(new Date('2027-04-01T06:00:00.000Z')), /1 April 2027/);
+    assert.match(ageAnswer(new Date('2027-03-30T06:00:00.000Z')), /\bZaid is 25 years old\b/);
+    assert.doesNotMatch(ageAnswer(new Date('2027-03-30T06:00:00.000Z')), /30 March 2027/);
+    assert.match(ageAnswer(new Date('2027-03-30T18:00:00.000Z')), /\bZaid is 26 years old\b/);
+    assert.doesNotMatch(ageAnswer(new Date('2027-03-30T18:00:00.000Z')), /31 March 2027/);
+    assert.match(ageAnswer(new Date('2027-04-01T06:00:00.000Z')), /\bZaid is 26 years old\b/);
+    assert.doesNotMatch(ageAnswer(new Date('2027-04-01T06:00:00.000Z')), /1 April 2027/);
   });
 
   it('does not guess when the birthdate is missing or invalid', () => {
@@ -168,7 +168,17 @@ describe('visitor age answer', () => {
       },
     });
     assert.doesNotMatch(mixed.answer, /24 years old/);
+    assert.doesNotMatch(mixed.answer, /as of/i);
     assert.match(mixed.answer, /3\.53/);
     assert.deepEqual(mixed.sources, []);
+  });
+
+  it('answers a rephrased age question without the calendar date', () => {
+    const body = composeVisitorChat({
+      question: 'What is his age?',
+      now: NOON_30_NOV_2026,
+    });
+    assert.equal(body.answer, 'He is 25.');
+    assert.deepEqual(body.sources, []);
   });
 });

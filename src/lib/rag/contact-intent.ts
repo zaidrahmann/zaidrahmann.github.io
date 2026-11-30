@@ -151,6 +151,8 @@ const DIRECTORY_ALIASES = new Map<string, ChannelId>([
   ['curriculum vitae', 'cv'],
 
   ['phone', 'phone'],
+  ['number', 'phone'],
+  ['numbers', 'phone'],
   ['mobile', 'phone'],
   ['telephone', 'phone'],
   ['cellphone', 'phone'],
@@ -159,6 +161,12 @@ const DIRECTORY_ALIASES = new Map<string, ChannelId>([
   ['his mobile', 'phone'],
   ['phone number', 'phone'],
   ['mobile number', 'phone'],
+  ['his number', 'phone'],
+  ['zaids number', 'phone'],
+  ['i need his number', 'phone'],
+  ['need his number', 'phone'],
+  ['whats his number', 'phone'],
+  ['what is his number', 'phone'],
 ]);
 
 function normalizeLookupPhrase(question: string): string {
@@ -198,7 +206,7 @@ const CHANNEL_RULES: { id: ChannelId; pattern: RegExp }[] = [
   {
     id: 'phone',
     pattern:
-      /\b(?:phone|telephone)(?:\s+numbers?)?\b|\bmobile\s+numbers?\b|\b(?:his|zaid(?:'s)?)\s+mobile\b|\bcellphone\b|\bcell\s+(?:phone|number)s?\b|\bcontact\s+numbers?\b|\b(?:call|ring)\s+(?:him|zaid)\b|\bpersonal\s+(?:contact\s+)?numbers?\b/i,
+      /\b(?:phone|telephone)(?:\s+numbers?)?\b|\bmobile\s+numbers?\b|\b(?:his|zaid(?:'s)?)\s+mobile\b|\bcellphone\b|\bcell\s+(?:phone|number)s?\b|\bcontact\s+numbers?\b|\b(?:call|ring)\s+(?:him|zaid)\b|\bpersonal\s+(?:contact\s+)?numbers?\b|\b(?:his|zaid(?:'s)?)\s+numbers?\b(?!\s+of\b)/i,
   },
   { id: 'email', pattern: /\be-?mails?\b|\bmail\s+(?:him|zaid)\b/i },
   { id: 'cv', pattern: /\b(?:cvs?|c\.v\.s?|curriculum\s+vitae|resumes?)\b/i },

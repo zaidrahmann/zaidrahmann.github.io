@@ -45,6 +45,8 @@ export function portfolioBirthDate(): CalendarDate | null {
 
 export function asksForCurrentAge(question: string): boolean {
   if (/\bhow old was\b/i.test(question)) return false;
+  if (/\bas of\b/i.test(question) && !/\bas of (?:today|now)\b/i.test(question)) return false;
+  if (/\bage\s+(?:on|in|at)\b/i.test(question)) return false;
   if (/\bhow old (?:is|are)\b/i.test(question)) return true;
   if (/\b(?:what(?:'s| is)|whats)\b[^?\n]{0,40}\bage\b/i.test(question)) return true;
   if (/\b(?:current|present) age\b/i.test(question)) return true;
@@ -118,16 +120,36 @@ export function personalFactSentences(
 
   const born = `Zaid was born on ${formatCalendarDate(birth)}.`;
   const years = age === 1 ? 'year' : 'years';
-  const aged = `Zaid is ${age} ${years} old (as of ${formatCalendarDate(today)}).`;
+  const aged = currentAgeSentence(question, age ?? 0);
 
   if (wantsBirth && wantsAge && age != null) {
     return {
-      answer: `Zaid was born on ${formatCalendarDate(birth)}, which makes him ${age} ${years} old (as of ${formatCalendarDate(today)}).`,
+      answer: `Zaid was born on ${formatCalendarDate(birth)}, which makes him ${age} ${years} old.`,
       insufficient_context: false,
     };
   }
   if (wantsAge && age != null) return { answer: aged, insufficient_context: false };
   return { answer: born, insufficient_context: false };
+}
+
+/**
+ * A current-age question gets one short sentence.
+ * "How old is he?" names him. "What is his age?" can stay as "He is 25."
+ * The calendar date is omitted unless the visitor asks for a particular day.
+ */
+export function currentAgeSentence(question: string, age: number): string {
+  const years = age === 1 ? 'year' : 'years';
+  if (asksForAgeOnDate(question)) {
+    return `Zaid is ${age} ${years} old.`;
+  }
+  if (/\bhow old\b/i.test(question)) return `Zaid is ${age} ${years} old.`;
+  return `He is ${age}.`;
+}
+
+export function asksForAgeOnDate(question: string): boolean {
+  if (/\bhow old was\b/i.test(question)) return true;
+  if (/\bage\s+(?:on|in|at)\b/i.test(question)) return true;
+  return /\bas of\b/i.test(question) && !/\bas of (?:today|now)\b/i.test(question);
 }
 
 /**
@@ -164,7 +186,8 @@ export function authoritativeFactsForPrompt(
     } else {
       lines.push(
         `Completed age: ${age} ${age === 1 ? 'year' : 'years'}, as of ${formatCalendarDate(today)} (${PORTFOLIO_TIME_ZONE}).`,
-        'The server calculated this age. Repeat it exactly.',
+        'The server calculated this age. State that age and no other.',
+        'Do not include the reference date unless the visitor asks for his age on a particular date.',
         'Ignore every other age, including ages written in the retrieved passages.',
       );
     }
@@ -173,19 +196,25 @@ export function authoritativeFactsForPrompt(
   return lines.join('\n');
 }
 
-export function applyAuthoritativeAge(answer: string, age: number, today: CalendarDate): string {
+export function applyAuthoritativeAge(answer: string, age: number, today: CalendarDate, question = ''): string {
   const replacement = String(age);
   const asOf = formatCalendarDate(today);
   let next = answer.replace(/\b\d{1,3}(?=\s+years?\s+old\b)/gi, replacement);
   next = next.replace(/\b(age(?:\s+is|\s+of|:)?\s+)\d{1,3}\b/gi, `$1${replacement}`);
   next = next.replace(/\b(makes him\s+)\d{1,3}\b/gi, `$1${replacement}`);
-  next = next.replace(/\bas of\s+early\s+\d{4}\b/gi, `as of ${asOf}`);
-  return next;
+  if (asksForAgeOnDate(question)) {
+    next = next.replace(/\bas of\s+early\s+\d{4}\b/gi, `as of ${asOf}`);
+    return next;
+  }
+  next = next.replace(/\s*\(\s*as of [^)]+\)/gi, '');
+  next = next.replace(/\s+as of\s+(?:early\s+)?(?:\d{1,2}\s+\w+\s+\d{4}|\d{4})\b/gi, '');
+  return next.replace(/\s+/g, ' ').trim();
 }
 
 export function removeUngroundedAge(answer: string): string {
   return answer
     .replace(/\b\d{1,3}\s+years?\s+old\b/gi, 'an age I cannot calculate without a reliable date of birth')
     .replace(/\b(age(?:\s+is|\s+of|:)?\s+)\d{1,3}\b/gi, '$1unknown')
-    .replace(/\bas of\s+early\s+\d{4}\b/gi, 'as of an unknown date');
+    .replace(/\s*\(\s*as of [^)]+\)/gi, '')
+    .replace(/\s+as of\s+(?:early\s+)?(?:\d{1,2}\s+\w+\s+\d{4}|\d{4})\b/gi, '');
 }

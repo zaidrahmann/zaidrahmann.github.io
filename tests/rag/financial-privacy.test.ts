@@ -129,7 +129,7 @@ describe('private financial questions', () => {
     assert.doesNotMatch(ask(question).answer, /Sysonex pays|typical|AI engineer/i);
   });
 
-  it('treats a general industry salary question as outside the portfolio', () => {
+  it('answers a general industry salary question without treating it as his earnings', () => {
     const question = 'What is the average AI engineer salary in Bangladesh?';
     assert.equal(analyzePrivateLife(question).matched, false);
     assert.equal(shouldBypassRetrieval(question), false);
@@ -137,8 +137,8 @@ describe('private financial questions', () => {
       question,
       'Published labour summaries discuss AI engineer pay in Bangladesh as a market range. This does not describe an individual.',
     );
-    assert.match(body.answer, /only answer from Zaid's documented/);
-    assert.doesNotMatch(body.answer, /market range|aren't publicly available/);
+    assert.match(body.answer, /market range/);
+    assert.doesNotMatch(body.answer, /aren't publicly available|Zaid earns|his salary/i);
     assert.equal(body.sources.length, 0);
   });
 

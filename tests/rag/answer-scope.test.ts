@@ -1,13 +1,12 @@
 /**
- * General explanations stay out of the portfolio assistant.
- * A Redis passage is not permission to teach KV cache, and the visitor
- * never sees narration of retrieval.
+ * A general explanation may be given. It must not be attributed to Zaid,
+ * and a Redis passage is not shown as its source. The visitor never sees
+ * narration of retrieval.
  */
 
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 
-import { OUT_OF_SCOPE_ANSWER } from '../../src/lib/rag/answer-scope.ts';
 import { SYSTEM_PROMPT } from '../../src/lib/rag/prompts.ts';
 import { composeVisitorChat } from '../../src/lib/rag/visitor-response.ts';
 import type { ModelAnswer, RetrievedChunk, RetrievalResult } from '../../src/lib/rag/types.ts';
@@ -58,32 +57,37 @@ const KV_LECTURE = [
 ].join(' ');
 
 describe('general concepts', () => {
-  it('tells the model not to teach from its own knowledge or narrate retrieval', () => {
-    assert.match(SYSTEM_PROMPT, /Do not explain a general concept/);
+  it('tells the model to explain a general topic without attributing it to Zaid', () => {
+    assert.match(SYSTEM_PROMPT, /one or two sentences/);
+    assert.match(SYSTEM_PROMPT, /You may answer a general educational/);
     assert.match(SYSTEM_PROMPT, /A shared keyword is not evidence/);
     assert.match(SYSTEM_PROMPT, /Never tell the visitor about retrieval/);
     assert.match(SYSTEM_PROMPT, /Earlier turns are not evidence/);
+    assert.match(SYSTEM_PROMPT, /Could you clarify what you'd like to know about Zaid/);
   });
 
-  it('replaces a KV-cache lecture even when a passage mentions Redis caching', () => {
+  it('keeps a KV-cache explanation and drops the Redis attribution', () => {
     const body = ask(
       'explain KV cache',
       'The systems use model routing, caching, FastAPI services, and Redis caching.',
       KV_LECTURE,
     );
-    assert.equal(body.answer, OUT_OF_SCOPE_ANSWER);
-    assert.equal(body.insufficient_context, true);
+    assert.match(body.answer, /KV cache/i);
+    assert.match(body.answer, /deeper understanding/i);
+    assert.equal(body.insufficient_context, false);
     assert.deepEqual(body.sources, []);
-    assert.doesNotMatch(body.answer, /retrieved knowledge|Query \(Q\)|KV cache|Redis/i);
+    assert.doesNotMatch(body.answer, /retrieved knowledge|Redis|Query \(Q\)|PagedAttention|vLLM/i);
   });
 
-  it('replaces a textbook answer that never mentions retrieval', () => {
+  it('keeps a textbook answer that never mentions retrieval', () => {
     const body = ask(
       'what is a KV cache?',
       'Industry work on risk applications uses Redis caching and model routing.',
       'A KV cache stores keys and values from earlier tokens so a transformer does not recompute them.',
     );
-    assert.equal(body.answer, OUT_OF_SCOPE_ANSWER);
+    assert.match(body.answer, /keys and values/i);
+    assert.match(body.answer, /deeper understanding/i);
+    assert.equal(body.insufficient_context, false);
     assert.deepEqual(body.sources, []);
   });
 

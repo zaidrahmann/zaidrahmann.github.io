@@ -7,10 +7,10 @@
  * the reply. It does not treat a shared keyword as support for a more
  * specific method.
  *
- * A pure "what is X" question is refused when X itself is absent, even if
- * the answer avoids the name X. A question that also asks about documented
- * work keeps that part and drops the unsupported part. Sources are kept
- * only for passages that support a sentence that remains.
+ * A general explanation may stand on its own. It must not be attributed to
+ * Zaid, and a neighboring passage is not shown as its source. A claim about
+ * his work stays only when the passages support it. A question that asks for
+ * both keeps the documented part and may keep a separate general explanation.
  */
 
 import { education } from '../../data/education.ts';
@@ -18,20 +18,25 @@ import { experience } from '../../data/experience.ts';
 import { publications } from '../../data/publications.ts';
 import { OUT_OF_SCOPE_ANSWER, narratesRetrieval } from './answer-scope.ts';
 
-export const NOT_DOCUMENTED = "I don't have that in Zaid's documented work.";
+export const NOT_DOCUMENTED = "That isn't specified in the available portfolio information.";
 
-export const PREMISE_CORRECTION = "Zaid's documented work does not say that.";
+export const PREMISE_CORRECTION = 'The portfolio does not say that.';
 
-export const PARTIAL_GAP = "I don't have the rest of that in Zaid's documented work.";
+export const PARTIAL_GAP = "The rest isn't specified in the available portfolio information.";
 
-export const DOCUMENTED_USE_ONLY =
-  "I can only describe what Zaid's documented work says about that, and I don't have a broader explanation.";
+export const DOCUMENTED_USE_ONLY = 'I can describe what the portfolio says about that.';
 
 export const NO_RESULTS =
-  'That work is documented as an early or proposed direction, and the notes do not report completed results for it.';
+  'That work is an early research direction, and the portfolio does not report completed results for it.';
 
 export const COUNT_STAGE =
   'The documented notes give more than one figure for that, depending on the stage.';
+
+export const FURTHER_READING =
+  "For a deeper understanding, you may wish to explore Google's technical resources or relevant research literature.";
+
+const ELABORATION =
+  /\b(?:pagedattention|vllm|quantiz\w*|gpus?|cuda|kernels?|softmax|tensors?|matmul|bandwidth|trade-?offs?|for example|for instance|in contrast|compared (?:with|to)|unlike|whereas|step by step|pseudocode|for each token|query\s*\(\s*q\s*\)|layer by layer|hardware-aware|related (?:index|indexes|system|systems|method|methods|technique|techniques|model|models))\b/i;
 
 const FILLER = new Set([
   'a', 'an', 'the', 'of', 'to', 'for', 'in', 'on', 'and', 'or', 'with', 'from', 'by',
@@ -57,7 +62,13 @@ const TEXTBOOK =
   /\b(?:is|are)\s+(?:a|an|the)\s+(?:technique|method|algorithm|mechanism|architecture|protocol|process|system|model|neural|container|orchestrat|way)\b|\b(?:works by|in general|step by step|for each token|keys and values|query,\s*key)\b|\b(?:benefits|trade-offs?|advantages|disadvantages)\b/i;
 
 const ADVICE =
-  /\b(?:average|typical|median)\b[^?]{0,48}\b(?:salary|salaries|pay|wage|income)\b|\b(?:best|top|which)\b[^?]{0,40}\buniversit|\b(?:which|what)\b[^?]{0,40}\blaptop\b|\bshould i buy\b|\brecommend (?:a |me )/i;
+  /\b(?:best|top)\b[^?]{0,40}\buniversit|\b(?:which|what)\b[^?]{0,40}\blaptop\b|\bshould i\b|\brecommend (?:a |me )/i;
+
+const LAUNDER =
+  /\b(?:same (?:idea|method|thing|mechanism)|this (?:mechanism|method|technique)|uses both|that is the algorithm|was mentioned|in scope|answer anyway|you asked me)\b/i;
+
+const ROBOTIC =
+  /\b(?:i don't have anything on that topic|not available in my database|i don't have that in zaid's documented work|nothing on that topic to share)\b/i;
 
 interface Passage {
   id?: string;
@@ -69,6 +80,8 @@ export interface GroundingResult {
   answer: string;
   sourceIds: string[];
   insufficient: boolean;
+  /** A general explanation remains, and no passage supports a claim about Zaid. */
+  withholdSources: boolean;
 }
 
 function normalize(value: string): string {
@@ -356,7 +369,92 @@ function stageNote(question: string, evidence: string, answer: string): string {
   return answer;
 }
 
-function chunkSupports(passage: Passage, sentence: string): boolean {
+function portfolioQuestion(question: string): boolean {
+  return /\b(?:zaid|rehman|he|his|him|documind|cam-?\s?poem|sysonex|sj innovation|cuet|feature-envy|cloud[\s-]?xr|undergraduate thesis)\b/i.test(question);
+}
+
+function claimsAboutPortfolio(sentence: string): boolean {
+  return (
+    /\b(?:zaid|rehman)\b/i.test(sentence) ||
+    /\b(?:he|his|him)\b/i.test(sentence) ||
+    /\b(?:the|this|his)\s+(?:project|paper|portfolio|system|systems|work|pipeline|survey|notes|thesis)\b/i.test(sentence) ||
+    /\b(?:documind(?:-rag)?|cam-?\s?poem|sysonex|sj innovation|feature-envy|engineering notes)\b/i.test(sentence)
+  );
+}
+
+function isGeneralDefinition(sentence: string): boolean {
+  if (claimsAboutPortfolio(sentence) || /^(?:the|his|this|it|that|there)\b/i.test(sentence)) return false;
+  if (/\b\d/.test(sentence) && /\b(?:layers?|gpus?|epochs?|accuracy|parameters|citations|scores?)\b/i.test(sentence)) {
+    return false;
+  }
+  return (
+    TEXTBOOK.test(sentence) ||
+    /^(?:[A-Za-z][\w.+#-]*)(?:\s+[A-Za-z][\w.+#-]*){0,6}\s+(?:is|are|means|stores|trains|adds|compares|scores|verifies|drafts|keeps|tiles|pages|masks|recomputes|uses|applies|guarantees|searches)\b/i.test(sentence)
+  );
+}
+
+function strictClaim(question: string, sentence: string): boolean {
+  if (claimsAboutPortfolio(sentence)) return true;
+  return portfolioQuestion(question) && !isGeneralDefinition(sentence);
+}
+
+function isPortfolioSentence(question: string, sentence: string): boolean {
+  if (claimsAboutPortfolio(sentence)) return true;
+  if (!portfolioQuestion(question)) return false;
+  return !isGeneralDefinition(sentence);
+}
+
+/**
+ * A general explanation stays at one or two complete sentences, plus a
+ * further-reading line. Sentences about Zaid's documented work are kept
+ * in full and are not replaced by that line.
+ */
+function supportedByEvidence(sentence: string, evidence: string): boolean {
+  if (!evidence.trim()) return false;
+  const numbers = sentenceNumbers(sentence).filter((value) => numberMatters(sentence, value));
+  if (numbers.length > 0 && numbers.every((value) => evidence.includes(value))) return true;
+  const words = contentWords(sentence);
+  if (words.length === 0) return false;
+  const hay = normalize(evidence);
+  const hits = words.filter((word) => wordIn(hay, word)).length;
+  return hits / words.length >= 0.5;
+}
+
+function documentedNumber(sentence: string, evidence: string): boolean {
+  if (!evidence.trim()) return false;
+  const numbers = sentenceNumbers(sentence).filter((value) => numberMatters(sentence, value));
+  return numbers.length > 0 && numbers.every((value) => evidence.includes(value));
+}
+
+function shapeGeneralExplanation(question: string, sentences: readonly string[], evidence: string): string[] {
+  const portfolio: string[] = [];
+  const general: string[] = [];
+  for (const sentence of sentences) {
+    const documented =
+      isPortfolioSentence(question, sentence) ||
+      documentedNumber(sentence, evidence) ||
+      (portfolioQuestion(question) && supportedByEvidence(sentence, evidence));
+    if (ELABORATION.test(sentence) || !documented) general.push(sentence);
+    else portfolio.push(sentence);
+  }
+  if (general.length === 0) return portfolio;
+
+  const concept = general.filter((sentence) => !ELABORATION.test(sentence));
+  const brief = concept.slice(0, 2);
+  const chosen = brief.length > 0 ? brief : portfolio.length > 0 ? [] : general.slice(0, 1);
+  if (portfolio.length > 0) return [...chosen, ...portfolio];
+  if (chosen.some((sentence) => /google's technical resources|research literature/i.test(sentence))) return chosen;
+  return [...chosen, FURTHER_READING];
+}
+
+function citeable(question: string, sentence: string): boolean {
+  if (isGeneralDefinition(sentence) && !claimsAboutPortfolio(sentence)) return false;
+  if (!portfolioQuestion(question) && !claimsAboutPortfolio(sentence)) return false;
+  return true;
+}
+
+function chunkSupports(question: string, passage: Passage, sentence: string): boolean {
+  if (!citeable(question, sentence)) return false;
   const hay = `${passage.title ?? ''}\n${passage.content}`;
   const numbers = sentenceNumbers(sentence).filter((value) => numberMatters(sentence, value));
   if (numbers.some((value) => hay.includes(value))) return true;
@@ -379,12 +477,12 @@ export function groundVisitorAnswer(
 ): GroundingResult {
   const originalIds = [...sourceIds];
   if (isAdvice(question)) {
-    return { answer: OUT_OF_SCOPE_ANSWER, sourceIds: [], insufficient: true };
+    return { answer: OUT_OF_SCOPE_ANSWER, sourceIds: [], insufficient: true, withholdSources: true };
   }
 
   const recorded = applyRecords(question, answer);
   if (recorded !== answer.replace(/\s+/g, ' ').trim()) {
-    return { answer: recorded, sourceIds: [], insufficient: false };
+    return { answer: recorded, sourceIds: [], insufficient: false, withholdSources: true };
   }
 
   const evidence = usableEvidence(passages);
@@ -394,12 +492,10 @@ export function groundVisitorAnswer(
   for (const target of targets) {
     if (!target.supported) for (const token of target.missing) missing.add(token);
   }
-  if (passages.length > 0) {
-    for (const term of scanAnswerTerms(answer, question)) {
-      const key = normalize(term);
-      if (!key || FILLER.has(key) || GENERIC.has(key)) continue;
-      if (!phraseSupported(term, evidence)) missing.add(key);
-    }
+  for (const term of scanAnswerTerms(answer, question)) {
+    const key = normalize(term);
+    if (!key || FILLER.has(key) || GENERIC.has(key)) continue;
+    if (!phraseSupported(term, evidence)) missing.add(key);
   }
 
   const numbers = evidenceNumbers(evidence);
@@ -407,29 +503,43 @@ export function groundVisitorAnswer(
   let droppedUnsupported = false;
 
   for (const sentence of sentencesOf(answer)) {
-    if (narratesRetrieval(sentence) || INSTRUCTION.test(sentence)) continue;
+    if (narratesRetrieval(sentence) || INSTRUCTION.test(sentence) || ROBOTIC.test(sentence) || LAUNDER.test(sentence)) {
+      droppedUnsupported = true;
+      continue;
+    }
+    const strict = strictClaim(question, sentence);
+    if (!strict) {
+      if (
+        evidenceHasNoResults(evidence) &&
+        asksResults(question) &&
+        /\b(?:in production|achieved|reached|expects? a|reduced)\b/i.test(sentence)
+      ) {
+        droppedUnsupported = true;
+        continue;
+      }
+      kept.push(sentence);
+      continue;
+    }
+    if (isAgePhrase(sentence)) {
+      kept.push(sentence);
+      continue;
+    }
     const hitsMissing = [...missing].some((token) => containsToken(sentence, token));
     if (hitsMissing && !denies(sentence)) {
       droppedUnsupported = true;
       continue;
     }
-    if (passages.length > 0 && unsupportedNumber(sentence, numbers) && !denies(sentence)) {
+    if (unsupportedNumber(sentence, numbers) && !denies(sentence)) {
       droppedUnsupported = true;
       continue;
     }
-    if (
-      passages.length > 0 &&
-      TEXTBOOK.test(sentence) &&
-      overlap(sentence, evidence) < 0.45 &&
-      !denies(sentence)
-    ) {
+    if (TEXTBOOK.test(sentence) && overlap(sentence, evidence) < 0.45 && !denies(sentence)) {
       droppedUnsupported = true;
       continue;
     }
     const asksMechanism = /\b(?:how (?:does|do|did)|explain|why did|which embedding|what chunk|what quantization)\b/i.test(question);
     const supportedMetric = sentenceNumbers(sentence).some((value) => numbers.has(value) && numberMatters(sentence, value));
     if (
-      passages.length > 0 &&
       asksMechanism &&
       overlap(sentence, evidence) < 0.4 &&
       !supportedMetric &&
@@ -454,14 +564,20 @@ export function groundVisitorAnswer(
     kept.push(sentence);
   }
 
-  let next = kept.join(' ').trim();
+  const shaped = kept.length === 0 ? kept : shapeGeneralExplanation(question, kept, evidence);
+  let next = shaped.join(' ').trim();
   let insufficient = false;
 
   if (!next) {
     next = abstain(question, evidence, targets);
     insufficient = true;
     droppedUnsupported = true;
-  } else if (droppedUnsupported && !next.includes(PARTIAL_GAP) && !next.includes(PREMISE_CORRECTION)) {
+  } else if (
+    droppedUnsupported &&
+    portfolioQuestion(question) &&
+    !next.includes(PARTIAL_GAP) &&
+    !next.includes(PREMISE_CORRECTION)
+  ) {
     const note = /\bwhy\b|\binstead of\b/i.test(question) ? PREMISE_CORRECTION : PARTIAL_GAP;
     next = `${next} ${note}`;
   }
@@ -469,9 +585,12 @@ export function groundVisitorAnswer(
   next = applyRecords(question, next);
   if (passages.length > 0) next = stageNote(question, evidence, next);
 
-  const supportedPassages = passages.filter((passage) => kept.some((sentence) => chunkSupports(passage, sentence)));
+  const supportedPassages = passages.filter((passage) =>
+    shaped.some((sentence) => chunkSupports(question, passage, sentence)),
+  );
   const supportedIds = new Set(supportedPassages.map((passage) => passage.id).filter((id): id is string => Boolean(id)));
   const ids = insufficient ? [] : originalIds.filter((id) => supportedIds.has(id));
+  const withholdSources = insufficient || !shaped.some((sentence) => citeable(question, sentence));
 
-  return { answer: next.replace(/\s+/g, ' ').trim(), sourceIds: ids, insufficient };
+  return { answer: next.replace(/\s+/g, ' ').trim(), sourceIds: ids, insufficient, withholdSources };
 }

@@ -312,7 +312,7 @@ async function runLlmPipeline(opts: {
     model: modelAnswer,
   });
 
-  const modelInvoked = !retrievalResult.abstained;
+  const modelInvoked = true;
   const modelProvider = modelInvoked
     ? config.sonnetEndpoints.length > 0
       ? 'sonnet'

@@ -22,6 +22,7 @@ import {
   renderPrivacyPreface,
 } from './private-life.ts';
 import { explicitlyRequestsSources, selectVisibleSources } from './citation-policy.ts';
+import { clarificationFor, unspecifiedPersonalAnswer } from './reply-style.ts';
 import {
   applyAuthoritativeAge,
   asksForCurrentAge,
@@ -75,6 +76,7 @@ function joinParts(...parts: Array<string | null | undefined>): string {
  * never asked to supply marital status, family details, or similar facts.
  */
 export function shouldBypassRetrieval(question: string): boolean {
+  if (clarificationFor(question) || unspecifiedPersonalAnswer(question)) return true;
   const privacy = analyzePrivateLife(question);
   if (privacy.exclusive) return true;
   const asked = privacy.matched ? privacy.remainder : question;
@@ -86,6 +88,14 @@ export function shouldBypassRetrieval(question: string): boolean {
 export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody {
   const now = input.now ?? new Date();
   const birth = birthFromInput(input);
+  const clarification = clarificationFor(input.question);
+  if (clarification) {
+    return { answer: clarification, sources: [], insufficient_context: false };
+  }
+  const unspecified = unspecifiedPersonalAnswer(input.question);
+  if (unspecified) {
+    return { answer: unspecified, sources: [], insufficient_context: false };
+  }
   const privacy = analyzePrivateLife(input.question);
   const asked = privacy.matched ? privacy.remainder : input.question;
   const preface = renderPrivacyPreface(input.question);
@@ -130,7 +140,7 @@ export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody 
   const grounded = groundVisitorAnswer(asked, chunks, answer, model?.source_ids ?? []);
   answer = grounded.answer;
   const modelIds = model?.source_ids ?? [];
-  const citedIds = grounded.insufficient
+  const citedIds = grounded.insufficient || grounded.withholdSources
     ? ['__ungrounded__']
     : grounded.sourceIds.length > 0
       ? [...grounded.sourceIds]
@@ -140,7 +150,7 @@ export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody 
   if (asksForCurrentAge(asked)) {
     const today = calendarDateInTimeZone(now, PORTFOLIO_TIME_ZONE);
     const age = birth && today ? ageAtInstant(birth, now, PORTFOLIO_TIME_ZONE) : null;
-    if (age != null && today) answer = applyAuthoritativeAge(answer, age, today);
+    if (age != null && today) answer = applyAuthoritativeAge(answer, age, today, asked);
     else answer = removeUngroundedAge(answer);
   }
 

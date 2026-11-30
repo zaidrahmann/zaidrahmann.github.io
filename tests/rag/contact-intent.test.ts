@@ -243,7 +243,7 @@ describe('short directory aliases', () => {
   });
 
   it('routes short phone lookups to the existing refusal', () => {
-    for (const question of ['phone', 'mobile']) {
+    for (const question of ['phone', 'mobile', 'number', 'numbers']) {
       assert.equal(analyzeContact(question).deterministic, true, question);
       assert.equal(analyzeContact(question).intents.includes('phone_request'), true, question);
       assert.equal(shouldBypassRetrieval(question), true, question);
@@ -285,6 +285,9 @@ describe('contact lookups', () => {
       'Can I have his mobile number?',
       'Can I call him?',
       'How can I get his personal contact number?',
+      'i need his number',
+      "What's his number?",
+      'Give me his number.',
     ]) {
       const text = answer(question);
       assert.match(text, /His phone number is not currently available through this assistant/);

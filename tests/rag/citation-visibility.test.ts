@@ -227,9 +227,8 @@ describe('personal questions omit the Sources section', () => {
       [about],
       answered('Zaid is 24 years old (as of early 2026).', [about.id], true),
     );
-    assert.match(body.answer, /\b25 years old\b/);
-    assert.match(body.answer, /30 November 2026/);
-    assert.doesNotMatch(body.answer, /\b24\b/);
+    assert.equal(body.answer, 'He is 25.');
+    assert.doesNotMatch(body.answer, /30 November 2026|\b24\b/);
     assert.equal(body.sources.length, 0);
   });
 });
