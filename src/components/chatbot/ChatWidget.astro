@@ -860,6 +860,7 @@ const suggestions = [
     let visibleBaseline = 0;
     let lockedScrollY = 0;
     let keyboardTimers = [];
+    let composerArmed = false;
 
     function setInert(inert) {
       if (inert) panel.setAttribute("inert", "");
@@ -1200,14 +1201,17 @@ const suggestions = [
     function resetPanelPlacement() {
       keyboardTimers.forEach((id) => window.clearTimeout(id));
       keyboardTimers = [];
+      composerArmed = false;
       clearKeyboardPin();
       unlockPage();
       visibleBaseline = 0;
     }
 
     // Phone Chrome keeps window.innerHeight in step with the visual viewport,
-    // so an innerHeight delta never reports the keyboard. Pin from the height
-    // stored before the keyboard opened. Do not switch this back.
+    // so an innerHeight delta never reports the keyboard. Pin as soon as the
+    // composer is focused (or pointer-armed) so the launcher gap is gone
+    // before the keyboard animation starts. Do not switch this back to
+    // innerHeight.
     function placePanel() {
       const viewport = window.visualViewport;
       const narrow = window.matchMedia("(max-width: 640px)").matches;
@@ -1217,12 +1221,11 @@ const suggestions = [
       }
 
       noteBaseline();
-      if (!viewport) return;
-
-      const focused = document.activeElement === input;
+      const focused = composerArmed || document.activeElement === input;
       if (focused) lockPage();
-      const viewportHeight = Math.round(viewport.height);
-      const offsetTop = Math.round(viewport.offsetTop);
+
+      const viewportHeight = Math.round(viewport?.height ?? window.innerHeight);
+      const offsetTop = Math.round(viewport?.offsetTop ?? 0);
       if (!shouldPinChatPanel({
         narrow,
         open: isOpen,
@@ -1256,9 +1259,22 @@ const suggestions = [
       keyboardTimers = delays.map((delay) => window.setTimeout(placePanel, delay));
     }
 
-    input.addEventListener("touchstart", () => noteBaseline(), { passive: true });
-    input.addEventListener("focus", () => trackKeyboard([0, 50, 150, 300, 600]));
-    input.addEventListener("blur", () => trackKeyboard([150, 450]));
+    function armComposer() {
+      noteBaseline();
+      composerArmed = true;
+      placePanel();
+    }
+
+    input.addEventListener("pointerdown", armComposer, { passive: true });
+    input.addEventListener("touchstart", armComposer, { passive: true });
+    input.addEventListener("focus", () => {
+      composerArmed = true;
+      trackKeyboard([0, 50, 150, 300, 600]);
+    });
+    input.addEventListener("blur", () => {
+      composerArmed = false;
+      trackKeyboard([150, 450]);
+    });
     panel.addEventListener("scroll", () => {
       if (panel.classList.contains("is-keyboard") && panel.scrollTop !== 0) panel.scrollTop = 0;
     });

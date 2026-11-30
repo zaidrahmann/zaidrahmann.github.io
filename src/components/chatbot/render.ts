@@ -433,10 +433,12 @@ function isBlockBoundary(trimmed: string): boolean {
 }
 
 /**
- * Phone Chrome (WebKit) keeps window.innerHeight in step with the visual
- * viewport when the keyboard opens, so innerHeight - visualViewport.height
- * stays near zero. Compare against the height recorded while the keyboard
- * was closed instead. Never switch this back to an innerHeight delta.
+ * Phone Chrome keeps window.innerHeight in step with the visual viewport, so
+ * innerHeight - visualViewport.height stays near zero and never reports the
+ * keyboard. Pin as soon as the composer is focused on a phone. That covers
+ * the launcher gap before the keyboard animation finishes. A stored closed
+ * height is only a fallback for pans that happen without focus.
+ * Never switch this back to an innerHeight delta.
  */
 export function shouldPinChatPanel(state: {
   narrow: boolean;
@@ -446,11 +448,11 @@ export function shouldPinChatPanel(state: {
   offsetTop: number;
   focused: boolean;
 }): boolean {
-  if (!state.narrow || !state.open || state.baseline <= 0) return false;
+  if (!state.narrow || !state.open) return false;
+  if (state.focused) return true;
+  if (state.baseline <= 0) return false;
   const covered = state.baseline - state.viewportHeight - state.offsetTop;
-  if (covered >= 72) return true;
-  if (state.focused && state.offsetTop > 8) return true;
-  return state.focused && state.baseline - state.viewportHeight >= 72;
+  return covered >= 72;
 }
 
 export function chatPanelBox(

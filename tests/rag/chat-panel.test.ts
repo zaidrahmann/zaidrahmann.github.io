@@ -19,6 +19,17 @@ const phone = {
 };
 
 describe('shouldPinChatPanel', () => {
+  it('pins as soon as the composer is focused on a phone', () => {
+    assert.equal(shouldPinChatPanel({ ...phone, focused: true }), true);
+  });
+
+  it('pins on focus even when no closed-keyboard baseline was stored', () => {
+    assert.equal(
+      shouldPinChatPanel({ ...phone, baseline: 0, focused: true }),
+      true,
+    );
+  });
+
   it('pins when the visual viewport shrinks even if innerHeight shrinks with it', () => {
     assert.equal(
       shouldPinChatPanel({ ...phone, viewportHeight: 390, focused: true }),
@@ -26,9 +37,9 @@ describe('shouldPinChatPanel', () => {
     );
   });
 
-  it('pins when WebKit pans the visual viewport to reveal the field', () => {
+  it('pins when WebKit pans the visual viewport without waiting for focus', () => {
     assert.equal(
-      shouldPinChatPanel({ ...phone, offsetTop: 160, viewportHeight: 700, focused: true }),
+      shouldPinChatPanel({ ...phone, offsetTop: 160, viewportHeight: 390, focused: false }),
       true,
     );
   });

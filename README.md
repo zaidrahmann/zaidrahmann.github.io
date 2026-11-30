@@ -42,8 +42,8 @@ Phone Chrome keeps `window.innerHeight` in step with the visual viewport. A chec
 
 `src/components/chatbot/ChatWidget.astro` pins the panel another way:
 
-- Before the keyboard opens (when the panel opens, and on `touchstart` of the field), the script stores `visualViewport.height + visualViewport.offsetTop`.
-- `shouldPinChatPanel()` in `src/components/chatbot/render.ts` pins on a screen 640px or narrower when that stored height is at least 72px taller than the current visual viewport, or when the field is focused and the visual viewport has been panned (`offsetTop` greater than 8). It does not read `window.innerHeight`.
+- Before the keyboard opens (when the panel opens, and on `pointerdown` / `touchstart` of the field), the script stores `visualViewport.height + visualViewport.offsetTop`.
+- `shouldPinChatPanel()` in `src/components/chatbot/render.ts` pins on a screen 640px or narrower as soon as the composer is focused. It does not wait for the keyboard to finish animating, so the launcher gap is not left visible. A stored closed height that is at least 72px taller than the current visual viewport is only a fallback. It does not read `window.innerHeight`.
 - The pin sets `top` and `height` from the visual viewport, with an 8px margin (`chatPanelBox`). The keyboard height is not subtracted again. `is-keyboard` hides the launcher. The inline transform is `none`, because any transform, including `translateY(0)`, ties a fixed element to the transformed box instead of the visible area.
 - At 640px and below, the open panel's stylesheet transform is `none` even while the keyboard is closed.
 - The panel uses `overflow: clip` (with `overflow: hidden` behind it for older browsers) so it is not a scroll container WebKit can slide to reveal the textarea. The conversation scrolls in `.chat-log`. The composer and disclaimer sit above that log on a solid white background.
