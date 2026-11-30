@@ -2,7 +2,7 @@ export const selfName = "Zaid Rehman";
 
 export const site = {
   name: selfName,
-  title: "Zaid Rehman — Computer Science Graduate and Research Assistant",
+  title: "Zaid Rehman",
   description:
     "Zaid Rehman is a computer science graduate of BRAC University and a research assistant at CUET, working on medical image analysis, efficient learning systems, and applied machine learning.",
   role: "Computer Science Graduate | Research Assistant",

@@ -97,7 +97,7 @@ Ingest and purge jobs are unique per `(document_id, content_generation, job_kind
 ## Upload path
 
 1. You upload a `.pdf` into bucket `portfolio-documents` (dashboard, API, or CLI that writes Storage).
-2. The trigger accepts only names that look like safe PDF keys. Names with spaces, `..`, leading `/`, or non-matching characters are ignored and produce no document and no job.
+2. The trigger accepts only names that look like safe PDF keys. Ordinary spaces are allowed in file and folder names. Names with `..`, a backslash, a leading `/`, a non-PDF extension, characters outside the allowlist, or a length above 1024 are ignored and produce no document and no job.
 3. The trigger upserts `documents` with:
    - `document_key = 'pdf-object/' || object_name`
    - `source_kind = 'pdf'`
@@ -289,7 +289,7 @@ The old generation 1 failed job row can remain for history. It does not affect s
 
 ## Risks and constraints worth remembering
 
-- Object names with spaces are rejected by the storage trigger even if Storage itself accepts the key.
+- Ordinary spaces in file and folder names are kept in `storage_path_key` and in the `pdf-object/` document key. `..`, backslashes, and a leading `/` are still rejected.
 - Very long or unusual filenames can fail Storage’s own key validation before the trigger runs.
 - `page_count` on the document row may stay null after a worker ingest; page ranges live on the chunks.
 - Worker success does not clear historical `last_error` text on the job row.
@@ -303,6 +303,8 @@ The old generation 1 failed job row can remain for history. It does not affect s
 | Concern | Primary files |
 |---|---|
 | Trigger and reconcile | `supabase/migrations/006_pdf_storage_ingestion.sql` |
+| Spaces in PDF object names | `supabase/migrations/008_allow_spaces_in_pdf_storage_names.sql` |
+| Object-name predicate | `src/lib/rag/pdf-object-name.ts` |
 | Requeue RPC | `supabase/migrations/007_requeue_pdf_failed_job.sql` |
 | Worker HTTP entry | `src/pages/api/rag/ingest-worker.ts` |
 | Job processing | `src/lib/rag/pdf-jobs.ts` |
@@ -311,3 +313,4 @@ The old generation 1 failed job row can remain for history. It does not affect s
 | CLI | `scripts/ingest-pdf.ts` |
 | Extraction regression tests | `tests/rag/pdf-extract.test.ts` |
 | Lifecycle unit tests | `tests/rag/pdf-ingestion.test.ts` |
+| PDF object-name tests | `tests/rag/pdf-object-name.test.ts` |

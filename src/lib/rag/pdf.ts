@@ -26,6 +26,7 @@ import type { ChunkInput, DocumentRecord, EvidenceClass } from './types.ts';
 import { packPdfPages, hashContent, type PdfPage } from './chunking.ts';
 import { embedWithRetry } from './embeddings.ts';
 import { extractPdfPages } from './pdf-extract.ts';
+import { isPdfStorageObjectNameAllowed, storageObjectRequest } from './pdf-object-name.ts';
 import { log } from './logging.ts';
 
 export { extractPdfPages } from './pdf-extract.ts';
@@ -76,11 +77,17 @@ export async function uploadPdfToStorage(
 ): Promise<string> {
   const filename = basename(filePath);
   const storagePath = `documents/${documentUuid}/${filename}`;
+  if (!isPdfStorageObjectNameAllowed(storagePath)) {
+    throw new Error(
+      'Storage object name is not an allowed PDF key. Spaces are allowed; "..", backslashes, a leading slash, and characters outside the PDF allowlist are not.'
+    );
+  }
   const buffer = readFileSync(filePath);
+  const request = storageObjectRequest(STORAGE_BUCKET, storagePath);
 
   const { error } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(storagePath, buffer, {
+    .from(request.bucket)
+    .upload(request.path, buffer, {
       contentType: 'application/pdf',
       upsert: false,
     });

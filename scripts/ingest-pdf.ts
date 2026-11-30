@@ -15,7 +15,7 @@
  *
  * Prerequisites:
  *   - .env.local populated
- *   - SQL migrations 001–007 applied
+ *   - SQL migrations 001–008 applied
  *   - Private Supabase Storage bucket 'portfolio-documents' created
  *
  * Notes:
@@ -35,6 +35,7 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { loadEnv } from './_loadEnv.ts';
+import { pdfIngestTempFilename, pdfObjectDocumentKey, storageObjectRequest } from '../src/lib/rag/pdf-object-name.ts';
 
 loadEnv();
 
@@ -85,9 +86,10 @@ async function cmdUpload(filePath: string): Promise<void> {
   const storagePath   = await uploadPdfToStorage(supabase, filePath, documentUuid);
 
   // Set user_metadata on the object so the trigger can read classification.
+  const stored = storageObjectRequest('portfolio-documents', storagePath);
   const { error: metaError } = await supabase.storage
-    .from('portfolio-documents')
-    .update(storagePath, new Uint8Array(0), {
+    .from(stored.bucket)
+    .update(stored.path, new Uint8Array(0), {
       // Supabase Storage JS SDK: pass upsert metadata via upload options
       // The trigger reads user_metadata from storage.objects.user_metadata.
       // Setting it here is best-effort; the trigger also defaults gracefully.
@@ -96,10 +98,12 @@ async function cmdUpload(filePath: string): Promise<void> {
 
   console.log(`\n  ✓ Uploaded: ${filePath}`);
   console.log(`  Storage path: ${storagePath}`);
+  console.log(`  Document key: ${pdfObjectDocumentKey(storagePath)}`);
+  console.log(`  Title: ${title}`);
+  console.log(`  Category: ${category}`);
   console.log(`\n  The storage trigger will queue an ingest job automatically.`);
-  console.log(`  Use 'list' to check status, or 'process' to ingest immediately.\n`);
-  console.log(`  To update metadata:`);
-  console.log(`  npm run rag:pdf -- metadata "pdf-object/${storagePath}" --title "${title}" --category "${category}"\n`);
+  console.log(`  Use 'list' to check status, or 'process' to ingest immediately.`);
+  console.log('  To set metadata, run npm run rag:pdf -- metadata <document-key> --title <title> --category <category>\n');
 }
 
 // ── process ────────────────────────────────────────────────────────────────────
@@ -150,10 +154,11 @@ async function cmdProcess(documentKey: string, force = false): Promise<void> {
     return;
   }
 
-  // Download to temp file.
+  // Download to a UUID temp file. The storage key is an API argument.
+  const request = storageObjectRequest(bucket, storagePath);
   const { data: fileData, error: downloadError } = await supabase.storage
-    .from(bucket)
-    .download(storagePath);
+    .from(request.bucket)
+    .download(request.path);
 
   if (downloadError || !fileData) {
     console.error(`Download failed: ${downloadError?.message ?? 'No data'}`);
@@ -165,7 +170,7 @@ async function cmdProcess(documentKey: string, force = false): Promise<void> {
   const { writeFileSync, unlinkSync, readFileSync } = await import('node:fs');
   const { createHash } = await import('node:crypto');
 
-  const tmpPath = join(tmpdir(), `rag-pdf-${randomUUID()}.pdf`);
+  const tmpPath = join(tmpdir(), pdfIngestTempFilename());
   writeFileSync(tmpPath, Buffer.from(await fileData.arrayBuffer()));
 
   try {
@@ -375,10 +380,11 @@ async function cmdDelete(documentKey: string): Promise<void> {
   }
 
   // Remove the storage object.  The trigger fires AFTER DELETE on storage.objects
-  // and tombstones the document row.
+  // and tombstones the document row. The key is an API argument, not a shell path.
+  const request = storageObjectRequest(bucket, storagePath);
   const { error: removeError } = await supabase.storage
-    .from(bucket)
-    .remove([storagePath]);
+    .from(request.bucket)
+    .remove([request.path]);
 
   if (removeError) {
     console.error(`Storage delete failed: ${removeError.message}`);

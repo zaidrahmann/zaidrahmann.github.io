@@ -20,10 +20,10 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleGenAI } from '@google/genai';
 import type { RagConfig } from './config.ts';
+import { pdfIngestTempFilename, storageObjectRequest } from './pdf-object-name.ts';
 import { classifyIngestError, extractPdfPages } from './pdf-extract.ts';
 import { packPdfPages, hashContent } from './chunking.ts';
 import { embedWithRetry } from './embeddings.ts';
@@ -69,11 +69,12 @@ async function downloadToTempFile(
   bucket: string,
   path: string
 ): Promise<string> {
-  const { data, error } = await supabase.storage.from(bucket).download(path);
+  const request = storageObjectRequest(bucket, path);
+  const { data, error } = await supabase.storage.from(request.bucket).download(request.path);
   if (error || !data) {
     throw new Error(`Storage download failed: ${error?.message ?? 'no data'}`);
   }
-  const tmpPath = join(tmpdir(), `rag-pdf-${randomUUID()}.pdf`);
+  const tmpPath = join(tmpdir(), pdfIngestTempFilename());
   const buf = Buffer.from(await data.arrayBuffer());
   writeFileSync(tmpPath, buf);
   return tmpPath;
