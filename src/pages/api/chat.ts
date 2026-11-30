@@ -1,5 +1,6 @@
 /**
- * POST /api/chat
+ * POST /api/chat answers a question.
+ * GET /api/chat reports the current LLM allowance without incrementing it.
  *
  * Server-rendered Astro API endpoint for the RAG chatbot.
  * This is the ONLY page that renders on-demand. All other portfolio pages
@@ -19,8 +20,8 @@ import type { APIRoute } from 'astro';
 import { getRagConfig } from '../../lib/rag/config.ts';
 import { getSupabaseClient } from '../../lib/supabase/client.ts';
 import {
-  chatSecurityHeaders,
   handleChatRequest,
+  handleChatStatus,
 } from '../../lib/rag/chat-request.ts';
 import { createRequestId } from '../../lib/rag/logging.ts';
 
@@ -33,8 +34,11 @@ export const POST: APIRoute = async ({ request }) => {
   });
 };
 
-export const GET: APIRoute = () =>
-  new Response(JSON.stringify({ error: 'Method not allowed.' }), {
-    status: 405,
-    headers: { ...chatSecurityHeaders(), Allow: 'POST' },
+export const GET: APIRoute = async ({ request }) => {
+  return handleChatStatus({
+    request,
+    requestId: createRequestId(),
+    loadConfig: getRagConfig,
+    getSupabase: getSupabaseClient,
   });
+};

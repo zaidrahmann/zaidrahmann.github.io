@@ -159,6 +159,8 @@ const suggestions = [
     </div>
   </div>
 
+  <div id="chat-allowance" class="chat-allowance" hidden></div>
+
   <form id="chat-form" class="chat-form" novalidate>
     <label for="chat-input" class="chat-sr">Your question</label>
     <textarea
@@ -653,6 +655,63 @@ const suggestions = [
     color: #6e342d;
   }
 
+  .chat-allowance {
+    margin: 0;
+    padding: 0.65rem 0.75rem 0;
+    background: #fff;
+  }
+
+  .chat-allowance[hidden] {
+    display: none;
+  }
+
+  .chat-allowance-card {
+    background: var(--color-paper);
+    border: 1px solid var(--color-line);
+    border-radius: 0.7rem;
+    padding: 0.72rem 0.85rem 0.68rem;
+  }
+
+  .chat-allowance-copy,
+  .chat-allowance-note {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--color-ink);
+  }
+
+  .chat-allowance-countdown {
+    margin: 0.5rem 0 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-accent-deep);
+  }
+
+  .chat-allowance-when {
+    margin: 0.12rem 0 0;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-faint);
+  }
+
+  .chat-panel.is-paused .chat-suggestions {
+    display: none;
+  }
+
+  .chat-panel.is-paused .chat-input {
+    background: var(--color-paper);
+    border-color: var(--color-line);
+    cursor: default;
+  }
+
+  .chat-panel.is-paused .chat-input::placeholder {
+    color: color-mix(in srgb, var(--color-ink) 46%, var(--color-faint));
+  }
+
   .chat-retry {
     margin-top: 0.65rem;
     border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
@@ -832,6 +891,7 @@ const suggestions = [
 </style>
 
 <script>
+  import { allowanceView, visitorTimeZone } from "./allowance.ts";
   import { chatPanelBox, mountChatAnswer, shouldPinChatPanel } from "./render.ts";
 
   const toggle = document.getElementById("chat-toggle");
@@ -841,6 +901,7 @@ const suggestions = [
   const input = document.getElementById("chat-input");
   const suggestions = document.getElementById("chat-suggestions");
   const closeBtn = document.getElementById("chat-close");
+  const allowance = document.getElementById("chat-allowance");
 
   if (
     toggle instanceof HTMLButtonElement &&
@@ -849,9 +910,11 @@ const suggestions = [
     form instanceof HTMLFormElement &&
     input instanceof HTMLTextAreaElement &&
     suggestions instanceof HTMLElement &&
-    closeBtn instanceof HTMLButtonElement
+    closeBtn instanceof HTMLButtonElement &&
+    allowance instanceof HTMLElement
   ) {
     const sendBtn = form.querySelector(".chat-send");
+    const askPlaceholder = input.placeholder || "Ask a question…";
     const markIcon = panel.querySelector(".chat-header .chat-mark-icon");
     let isOpen = false;
     let isLoading = false;
@@ -861,11 +924,18 @@ const suggestions = [
     let lockedScrollY = 0;
     let keyboardTimers = [];
     let composerArmed = false;
+    let allowanceTimer = 0;
+    let allowanceUntil = 0;
+    let allowanceQuestion = "";
+    /** @type {{ countdown: HTMLElement, when: HTMLElement }[]} */
+    let allowanceReadouts = [];
 
     function setInert(inert) {
       if (inert) panel.setAttribute("inert", "");
       else panel.removeAttribute("inert");
     }
+
+    let allowanceRestored = false;
 
     function openPanel() {
       isOpen = true;
@@ -875,7 +945,13 @@ const suggestions = [
       toggle.setAttribute("aria-label", "Close portfolio assistant");
       visibleBaseline = 0;
       noteBaseline();
-      if (window.matchMedia("(min-width: 641px)").matches) input.focus({ preventScroll: true });
+      if (!allowanceRestored) {
+        allowanceRestored = true;
+        void restoreAllowance();
+      }
+      if (!input.disabled && window.matchMedia("(min-width: 641px)").matches) {
+        input.focus({ preventScroll: true });
+      }
       placePanel();
     }
 
@@ -910,7 +986,9 @@ const suggestions = [
     // custom event. If the panel is already open, focus the input instead.
     document.addEventListener("portfolio-assistant:open", () => {
       if (isOpen) {
-        if (window.matchMedia("(min-width: 641px)").matches) input.focus({ preventScroll: true });
+        if (!input.disabled && window.matchMedia("(min-width: 641px)").matches) {
+          input.focus({ preventScroll: true });
+        }
       } else {
         openPanel();
       }
@@ -951,12 +1029,100 @@ const suggestions = [
       }
     });
 
+    function holdActive() {
+      return allowanceUntil > Date.now();
+    }
+
     function setBusy(busy) {
-      input.disabled = busy;
-      if (sendBtn instanceof HTMLButtonElement) sendBtn.disabled = busy;
+      const locked = busy || holdActive();
+      input.disabled = locked;
+      if (sendBtn instanceof HTMLButtonElement) sendBtn.disabled = locked;
       suggestions.querySelectorAll("button").forEach((button) => {
-        if (button instanceof HTMLButtonElement) button.disabled = busy;
+        if (button instanceof HTMLButtonElement) button.disabled = locked;
       });
+    }
+
+    function fillAllowance(container, message) {
+      container.replaceChildren();
+      const card = document.createElement("div");
+      card.className = "chat-allowance-card";
+      const copy = document.createElement("p");
+      copy.className = "chat-allowance-copy";
+      copy.textContent = message;
+      const countdown = document.createElement("p");
+      countdown.className = "chat-allowance-countdown";
+      const when = document.createElement("p");
+      when.className = "chat-allowance-when";
+      card.append(copy, countdown, when);
+      container.append(card);
+      return { countdown, when, live: true };
+    }
+
+    function fillAllowanceNote(container, message) {
+      container.replaceChildren();
+      const note = document.createElement("p");
+      note.className = "chat-allowance-note";
+      note.textContent = message;
+      container.append(note);
+      return { countdown: note, when: null, live: false };
+    }
+
+    function releaseHold() {
+      window.clearInterval(allowanceTimer);
+      allowanceTimer = 0;
+      allowanceUntil = 0;
+      const question = allowanceQuestion;
+      allowanceQuestion = "";
+      for (const readout of allowanceReadouts) {
+        if (readout.live || !readout.countdown.isConnected) continue;
+        readout.countdown.textContent = "You can send a message again.";
+      }
+      allowanceReadouts = [];
+      allowance.hidden = true;
+      allowance.replaceChildren();
+      panel.classList.remove("is-paused");
+      input.placeholder = askPlaceholder;
+      if (!messages.querySelector(".chat-turn")) suggestions.hidden = false;
+      if (question && !input.value) {
+        input.value = question;
+        resizeInput();
+      }
+      setBusy(isLoading);
+      if (isOpen && !input.disabled && window.matchMedia("(min-width: 641px)").matches) {
+        input.focus({ preventScroll: true });
+      }
+    }
+
+    function tickAllowance() {
+      const view = allowanceView(new Date(allowanceUntil).toISOString(), Date.now(), visitorTimeZone());
+      if (!view.locked) {
+        releaseHold();
+        return;
+      }
+      for (const readout of allowanceReadouts) {
+        if (!readout.live) continue;
+        readout.countdown.textContent = view.countdown;
+        if (readout.when) readout.when.textContent = view.availableAt;
+      }
+      if (view.availableAt) input.placeholder = view.availableAt;
+    }
+
+    function holdAllowance(message, resetsAt, question, turnBody) {
+      const view = allowanceView(resetsAt, Date.now(), visitorTimeZone());
+      if (!view.locked) return false;
+      allowanceUntil = Date.parse(resetsAt);
+      if (question) allowanceQuestion = question;
+      panel.classList.add("is-paused");
+      suggestions.hidden = true;
+      allowance.hidden = false;
+      allowanceReadouts = [fillAllowance(allowance, message)];
+      if (turnBody instanceof HTMLElement) {
+        allowanceReadouts.push(fillAllowanceNote(turnBody, message));
+      }
+      tickAllowance();
+      if (!allowanceTimer) allowanceTimer = window.setInterval(tickAllowance, 1000);
+      setBusy(isLoading);
+      return true;
     }
 
     function holdScroll(run) {
@@ -1079,22 +1245,24 @@ const suggestions = [
 
     async function readError(response) {
       let message = "Something went wrong. Please try again.";
+      let resetsAt = "";
       const raw = await response.text();
       try {
         const data = JSON.parse(raw);
         if (data && typeof data.error === "string" && data.error.trim()) {
           message = data.error.trim().slice(0, 300);
         }
+        if (data && typeof data.resets_at === "string") resetsAt = data.resets_at;
       } catch {
         const plain = raw.replace(/\s+/g, " ").trim();
         if (plain && !plain.startsWith("<") && plain.length < 180) message = plain;
       }
-      return message;
+      return { message, resetsAt };
     }
 
     async function ask(question, existingTurn) {
       const text = question.trim();
-      if (!text || isLoading) return;
+      if (!text || isLoading || holdActive()) return;
 
       suggestions.hidden = true;
       input.value = "";
@@ -1123,7 +1291,16 @@ const suggestions = [
         });
 
         if (!response.ok) {
-          showError(article, body, await readError(response), text, turn);
+          const failure = await readError(response);
+          if (
+            response.status === 429
+            && failure.resetsAt
+            && holdAllowance(failure.message, failure.resetsAt, text, body)
+          ) {
+            article.classList.remove("is-error");
+            return;
+          }
+          showError(article, body, failure.message, text, turn);
           return;
         }
 
@@ -1148,7 +1325,7 @@ const suggestions = [
         isLoading = false;
         setBusy(false);
         if (stickToLatest) revealTurn(turn);
-        if (!isOpen) return;
+        if (!isOpen || input.disabled) return;
         const retry = turn.querySelector(".chat-retry");
         if (retry instanceof HTMLElement) retry.focus({ preventScroll: true });
         else if (window.matchMedia("(min-width: 641px)").matches) input.focus({ preventScroll: true });
@@ -1164,7 +1341,7 @@ const suggestions = [
       const target = event.target;
       if (!(target instanceof Element)) return;
       const button = target.closest("button");
-      if (!(button instanceof HTMLButtonElement) || isLoading) return;
+      if (!(button instanceof HTMLButtonElement) || isLoading || holdActive()) return;
       void ask(button.dataset.question || button.textContent || "");
     });
 
@@ -1301,5 +1478,21 @@ const suggestions = [
         placePanel();
       }, 350);
     });
+
+    async function restoreAllowance() {
+      try {
+        const response = await fetch("/api/chat", { headers: { Accept: "application/json" } });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!data || data.limited !== true || typeof data.resets_at !== "string" || holdActive()) return;
+        const message = typeof data.error === "string" && data.error.trim()
+          ? data.error.trim().slice(0, 300)
+          : "The portfolio assistant has reached its current usage allowance. Thank you for your interest! Please check back when the allowance resets.";
+        holdAllowance(message, data.resets_at, "", null);
+      } catch {
+        // The next send is still checked by the server.
+      }
+    }
+
   }
 </script>

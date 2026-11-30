@@ -7,17 +7,28 @@ import { describe, it } from 'node:test';
 import type { GoogleGenAI } from '@google/genai';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { handleChatRequest } from '../../src/lib/rag/chat-request.ts';
+import { handleChatRequest, handleChatStatus } from '../../src/lib/rag/chat-request.ts';
 import type { RagConfig } from '../../src/lib/rag/config.ts';
 import type { RequestLog } from '../../src/lib/rag/logging.ts';
 import {
   DIRECTORY_LIMIT_MESSAGE,
+  LLM_ALLOWANCE_MESSAGE,
+  LLM_GLOBAL_BUCKET_KEY,
   LLM_GLOBAL_LIMIT_MESSAGE,
   LLM_VISITOR_LIMIT_MESSAGE,
   MemoryRateLimitStore,
   getVisitorKey,
 } from '../../src/lib/rag/rate-limit.ts';
 import type { ModelAnswer, RetrievedChunk, RetrievalResult } from '../../src/lib/rag/types.ts';
+import type { generate } from '../../src/lib/rag/generation.ts';
+import type { retrieve } from '../../src/lib/rag/retrieval.ts';
+import {
+  MODEL_NETWORK_MESSAGE,
+  MODEL_QUOTA_MESSAGE,
+  MODEL_RETRIEVAL_MESSAGE,
+  MODEL_TEMPORARY_MESSAGE,
+  MODEL_TIMEOUT_MESSAGE,
+} from '../../src/lib/rag/model-failure.ts';
 import { profiles, site } from '../../src/data/site.ts';
 
 const NOW = new Date('2026-11-30T06:00:00.000Z');
@@ -110,6 +121,8 @@ async function runChat(
     ip?: string;
     spies?: PipelineSpies;
     extra?: Record<string, unknown>;
+    generateFn?: typeof generate;
+    retrieveFn?: typeof retrieve;
   } = {},
 ): Promise<{ status: number; body: Record<string, unknown>; headers: Headers; spies: PipelineSpies }> {
   const config = opts.config ?? testConfig();
@@ -122,13 +135,13 @@ async function runChat(
     supabase: {} as SupabaseClient,
     now: NOW,
     rateLimitBackend: store,
-    retrieveFn: async (_supabase, _client, _config, asked) => {
+    retrieveFn: opts.retrieveFn ?? (async (_supabase, _client, _config, asked) => {
       calls.retrieve += 1;
       calls.retrieveQuestions.push(asked);
       const result: RetrievalResult = { chunks: [chunk()], abstained: false, reason: null };
       return result;
-    },
-    generateFn: async () => {
+    }),
+    generateFn: opts.generateFn ?? (async () => {
       calls.generate += 1;
       const answer: ModelAnswer = {
         answer: 'The undergraduate thesis studies gastrointestinal polyp segmentation.',
@@ -137,7 +150,7 @@ async function runChat(
         show_sources: true,
       };
       return answer;
-    },
+    }),
     createGeminiFn: () => {
       calls.gemini += 1;
       return {} as GoogleGenAI;
@@ -314,6 +327,151 @@ describe('directory abuse responses', () => {
     assert.equal(denied.body['error'], DIRECTORY_LIMIT_MESSAGE);
     assert.notEqual(denied.body['error'], LLM_GLOBAL_LIMIT_MESSAGE);
     assert.ok(denied.headers.get('Retry-After'));
-    assert.equal(denied.headers.get('X-RateLimit-Remaining'), '0');
+    assert.equal(denied.headers.get('X-RateLimit-Limit'), null);
+    assert.equal(denied.headers.get('X-RateLimit-Remaining'), null);
+    assert.equal(typeof denied.body['resets_at'], 'string');
+    assert.doesNotMatch(JSON.stringify(denied.body), /google|quota|tomorrow|daily/i);
+  });
+});
+
+describe('application allowance responses', () => {
+  it('blocks every visitor when the shared allowance is exhausted and names the window end', async () => {
+    const config = testConfig({ globalRateLimitMaxRequests: 1, rateLimitMaxRequests: 10 });
+    const store = new MemoryRateLimitStore();
+    const calls = spies();
+
+    const first = await runChat('Explain his CAM-PoEm architecture.', { config, store, ip: '203.0.113.10', spies: calls });
+    assert.equal(first.status, 200);
+
+    const blocked = await runChat('Explain his undergraduate thesis.', { config, store, ip: '203.0.113.20', spies: calls });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body['error'], LLM_ALLOWANCE_MESSAGE);
+    assert.equal(blocked.headers.get('Retry-After'), '86400');
+    assert.equal(blocked.body['resets_at'], new Date(NOW.getTime() + 86400 * 1000).toISOString());
+    assert.deepEqual(Object.keys(blocked.body).sort(), ['error', 'request_id', 'resets_at']);
+    assert.doesNotMatch(JSON.stringify(blocked.body), /google|quota|tomorrow|daily|100|50/i);
+    assert.equal(calls.generate, 1);
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), 1);
+
+    const again = await runChat('Explain his undergraduate thesis.', { config, store, ip: '203.0.113.20', spies: calls });
+    assert.equal(again.status, 429);
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), 1);
+    assert.equal(calls.generate, 1);
+  });
+
+  it('blocks only the visitor who exhausted the per-IP allowance', async () => {
+    const config = testConfig({ rateLimitMaxRequests: 1, globalRateLimitMaxRequests: 100 });
+    const store = new MemoryRateLimitStore();
+
+    assert.equal((await runChat('Explain his CAM-PoEm architecture.', { config, store, ip: '203.0.113.10' })).status, 200);
+    const blocked = await runChat('Explain his undergraduate thesis.', { config, store, ip: '203.0.113.10' });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body['error'], LLM_VISITOR_LIMIT_MESSAGE);
+    assert.equal(blocked.headers.get('Retry-After'), '600');
+    assert.equal(blocked.body['resets_at'], new Date(NOW.getTime() + 600 * 1000).toISOString());
+
+    const other = await runChat('Explain his CAM-PoEm architecture.', { config, store, ip: '203.0.113.20' });
+    assert.equal(other.status, 200);
+    const visitorKey = getVisitorKey(chatReq('x', '203.0.113.10'), config.rateLimitSecret);
+    assert.equal(store.count(visitorKey), 1);
+  });
+
+  it('reports the same reset on refresh without incrementing the allowance', async () => {
+    const config = testConfig({ globalRateLimitMaxRequests: 1 });
+    const store = new MemoryRateLimitStore();
+    await runChat('Explain his CAM-PoEm architecture.', { config, store, ip: '203.0.113.10' });
+    const denied = await runChat('Explain his undergraduate thesis.', { config, store, ip: '198.51.100.8' });
+    const before = store.count(LLM_GLOBAL_BUCKET_KEY);
+
+    const status = await handleChatStatus({
+      request: chatReq('unused', '198.51.100.9'),
+      requestId: 'status',
+      config,
+      now: NOW,
+      readBuckets: (keys) => store.readBuckets(keys),
+    });
+    const body = await status.json() as Record<string, unknown>;
+    assert.equal(status.status, 200);
+    assert.equal(body['limited'], true);
+    assert.equal(body['error'], LLM_ALLOWANCE_MESSAGE);
+    assert.equal(body['resets_at'], denied.body['resets_at']);
+    assert.equal(status.headers.get('Retry-After'), denied.headers.get('Retry-After'));
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), before);
+    assert.equal(body['limit'], undefined);
+    assert.equal(body['remaining'], undefined);
+  });
+
+  it('leaves a different visitor unlocked when only one IP is over its own allowance', async () => {
+    const config = testConfig({ rateLimitMaxRequests: 1, globalRateLimitMaxRequests: 100 });
+    const store = new MemoryRateLimitStore();
+    await runChat('Explain his CAM-PoEm architecture.', { config, store, ip: '203.0.113.10' });
+    await runChat('Explain his undergraduate thesis.', { config, store, ip: '203.0.113.10' });
+    const before = store.count(LLM_GLOBAL_BUCKET_KEY);
+
+    const status = await handleChatStatus({
+      request: chatReq('unused', '203.0.113.20'),
+      requestId: 'status-other',
+      config,
+      now: NOW,
+      readBuckets: (keys) => store.readBuckets(keys),
+    });
+    const body = await status.json() as Record<string, unknown>;
+    assert.equal(body['limited'], false);
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), before);
+  });
+});
+
+describe('provider failures after the allowance check', () => {
+  async function failGeneration(error: unknown) {
+    return runChat('Explain his CAM-PoEm architecture.', {
+      generateFn: async () => {
+        throw error;
+      },
+    });
+  }
+
+  it('uses the quota sentence and no reset time when Gemini is exhausted', async () => {
+    const result = await failGeneration(Object.assign(new Error('RESOURCE_EXHAUSTED: quota exceeded'), { status: 429 }));
+    assert.equal(result.status, 503);
+    assert.equal(result.body['error'], MODEL_QUOTA_MESSAGE);
+    assert.equal(result.body['resets_at'], undefined);
+    assert.doesNotMatch(String(result.body['error']), /google|allowance resets|tomorrow/i);
+  });
+
+  it('uses a separate sentence for a temporary Gemini outage', async () => {
+    const result = await failGeneration(Object.assign(new Error('UNAVAILABLE'), { status: 503 }));
+    assert.equal(result.status, 503);
+    assert.equal(result.body['error'], MODEL_TEMPORARY_MESSAGE);
+    assert.equal(result.body['resets_at'], undefined);
+    assert.notEqual(result.body['error'], MODEL_QUOTA_MESSAGE);
+  });
+
+  it('uses a connection sentence for a network failure', async () => {
+    const result = await failGeneration(new Error('fetch failed: ECONNRESET'));
+    assert.equal(result.body['error'], MODEL_NETWORK_MESSAGE);
+    assert.notEqual(result.body['error'], MODEL_TEMPORARY_MESSAGE);
+    assert.equal(result.body['resets_at'], undefined);
+  });
+
+  it('keeps the timeout sentence for an aborted generation', async () => {
+    const result = await failGeneration(new Error('This operation was aborted'));
+    assert.equal(result.body['error'], MODEL_TIMEOUT_MESSAGE);
+    assert.equal(result.body['resets_at'], undefined);
+  });
+
+  it('classifies a Gemini quota error during retrieval separately from a search failure', async () => {
+    const quota = await runChat('Explain his CAM-PoEm architecture.', {
+      retrieveFn: async () => {
+        throw Object.assign(new Error('429 RESOURCE_EXHAUSTED'), { status: 429 });
+      },
+    });
+    assert.equal(quota.body['error'], MODEL_QUOTA_MESSAGE);
+
+    const other = await runChat('Explain his CAM-PoEm architecture.', {
+      retrieveFn: async () => {
+        throw new Error('database down');
+      },
+    });
+    assert.equal(other.body['error'], MODEL_RETRIEVAL_MESSAGE);
   });
 });

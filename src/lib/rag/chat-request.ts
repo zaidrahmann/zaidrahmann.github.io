@@ -20,14 +20,20 @@ import { validateChatRequest } from './validation.ts';
 import { logError, logRequest, type RequestLog } from './logging.ts';
 import type { RagConfig } from './config.ts';
 import type { ChatResponse, ModelAnswer, RetrievalResult } from './types.ts';
+import { classifyModelFailure, modelFailureMessage } from './model-failure.ts';
 import {
+  LLM_ALLOWANCE_MESSAGE,
+  LLM_GLOBAL_BUCKET_KEY,
   classifyChatRateLimitPolicy,
   consumePolicyRateLimit,
   createSupabaseRateLimitBackend,
   getVisitorKey,
+  llmAllowanceHold,
   policyRateLimitHeaders,
+  readRateLimitBuckets,
   type ChatRateLimitPolicy,
   type RateLimitBackend,
+  type RateLimitBucketSnapshot,
 } from './rate-limit.ts';
 
 const CHAT_DEADLINE_MS = 45_000;
@@ -46,8 +52,14 @@ export function chatErrorResponse(
   message: string,
   requestId: string,
   extraHeaders: Record<string, string> = {},
+  resetsAt: string | null = null,
 ): Response {
-  return new Response(JSON.stringify({ error: message, request_id: requestId }), {
+  const body: { error: string; request_id: string; resets_at?: string } = {
+    error: message,
+    request_id: requestId,
+  };
+  if (resetsAt) body.resets_at = resetsAt;
+  return new Response(JSON.stringify(body), {
     status,
     headers: { ...chatSecurityHeaders(), ...extraHeaders },
   });
@@ -168,9 +180,10 @@ async function runChat(
     });
     return chatErrorResponse(
       429,
-      rateLimit.message ?? 'Too many requests. Please wait a moment and try again.',
+      rateLimit.message ?? LLM_ALLOWANCE_MESSAGE,
       requestId,
       policyRateLimitHeaders(rateLimit),
+      rateLimit.resetsAt,
     );
   }
 
@@ -272,8 +285,13 @@ async function runLlmPipeline(opts: {
   try {
     retrievalResult = await retrieveFn(supabase, gemini, config, asked, categoryFilter, chatSignal);
   } catch (err) {
-    writeError(requestId, 'retrieval', (err as Error).message);
-    return chatErrorResponse(503, 'Unable to search the knowledge base. Please try again.', requestId);
+    const kind = classifyModelFailure(err);
+    writeError(
+      requestId,
+      kind === 'timeout' ? 'timeout' : 'retrieval',
+      err instanceof Error ? err.message : 'retrieval failed',
+    );
+    return chatErrorResponse(503, modelFailureMessage(kind, 'retrieval'), requestId);
   }
   const retrievalDurationMs = Date.now() - retrievalStart;
 
@@ -292,16 +310,13 @@ async function runLlmPipeline(opts: {
       facts.length > 0 ? facts : null,
     );
   } catch (err) {
-    const msg = (err as Error).message;
-    const isQuota = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota');
-    const isTimeout = msg.includes('abort') || msg.includes('timeout');
-    writeError(requestId, isQuota ? 'generation' : isTimeout ? 'timeout' : 'generation', msg);
-    const userMessage = isQuota
-      ? 'The AI service is temporarily unavailable due to usage limits. Please try again later.'
-      : isTimeout
-        ? 'The request timed out. Please try a shorter or simpler question.'
-        : 'Unable to generate an answer. Please try again.';
-    return chatErrorResponse(503, userMessage, requestId);
+    const kind = classifyModelFailure(err);
+    writeError(
+      requestId,
+      kind === 'timeout' ? 'timeout' : 'generation',
+      err instanceof Error ? err.message : 'generation failed',
+    );
+    return chatErrorResponse(503, modelFailureMessage(kind, 'generation'), requestId);
   }
   const generationDurationMs = Date.now() - generationStart;
 
@@ -343,4 +358,79 @@ async function runLlmPipeline(opts: {
     request_id: requestId,
   };
   return jsonChat(response, rateHeaders);
+}
+
+export interface HandleChatStatusInput {
+  request: Request;
+  requestId: string;
+  config?: RagConfig;
+  loadConfig?: () => RagConfig;
+  supabase?: SupabaseClient;
+  getSupabase?: (config: RagConfig) => SupabaseClient;
+  now?: Date;
+  readBuckets?: (keys: readonly string[]) => Promise<RateLimitBucketSnapshot[]> | RateLimitBucketSnapshot[];
+}
+
+/**
+ * Current LLM allowance for this visitor. Reads bucket rows and does not
+ * increment them. A read failure leaves the composer usable; POST still enforces.
+ */
+export async function handleChatStatus(input: HandleChatStatusInput): Promise<Response> {
+  const requestId = input.requestId;
+  let config: RagConfig;
+  try {
+    config = input.config ?? input.loadConfig!();
+  } catch (err) {
+    console.error(`[rate-limit] status config error: ${(err as Error).message}`);
+    return chatErrorResponse(503, 'Service is not configured. Please try again later.', requestId);
+  }
+
+  const now = input.now ?? new Date();
+  const visitorKey = getVisitorKey(input.request, config.rateLimitSecret);
+  const keys = [visitorKey, LLM_GLOBAL_BUCKET_KEY];
+
+  let rows: RateLimitBucketSnapshot[];
+  try {
+    if (input.readBuckets) {
+      rows = await input.readBuckets(keys);
+    } else {
+      const supabase = input.supabase ?? input.getSupabase!(config);
+      rows = await readRateLimitBuckets(supabase, keys);
+    }
+  } catch (err) {
+    console.error(`[rate-limit] status read failed: ${(err as Error).message}`);
+    return new Response(JSON.stringify({ limited: false }), {
+      status: 200,
+      headers: chatSecurityHeaders(),
+    });
+  }
+
+  const hold = llmAllowanceHold(now.getTime(), rows, visitorKey, {
+    visitorMax: config.rateLimitMaxRequests,
+    visitorWindowSeconds: config.rateLimitWindowSeconds,
+    globalMax: config.globalRateLimitMaxRequests,
+    globalWindowSeconds: config.globalRateLimitWindowSeconds,
+  });
+
+  if (!hold) {
+    return new Response(JSON.stringify({ limited: false }), {
+      status: 200,
+      headers: chatSecurityHeaders(),
+    });
+  }
+
+  return new Response(
+    JSON.stringify({
+      limited: true,
+      error: LLM_ALLOWANCE_MESSAGE,
+      resets_at: hold.resetsAt,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...chatSecurityHeaders(),
+        'Retry-After': String(hold.retryAfterSeconds),
+      },
+    },
+  );
 }

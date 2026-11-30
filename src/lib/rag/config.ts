@@ -95,8 +95,14 @@ export interface RagConfig {
 
   // ── Rate limiting (LLM / RAG) ──────────────────────────────────────────────
   rateLimitSecret: string;
+  /** Per hashed visitor IP. Not shared with other visitors. */
   rateLimitMaxRequests: number;
   rateLimitWindowSeconds: number;
+  /**
+   * Emergency cost cap shared by every visitor. The window is fixed from
+   * window_start for globalRateLimitWindowSeconds. It is not a calendar day
+   * and not a sliding log of individual timestamps.
+   */
   globalRateLimitMaxRequests: number;
   globalRateLimitWindowSeconds: number;
   // ── Rate limiting (deterministic directory) ────────────────────────────────
@@ -114,6 +120,11 @@ export interface RagConfig {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Shared LLM allowance. Override with GLOBAL_RATE_LIMIT_MAX_REQUESTS. */
+export const DEFAULT_GLOBAL_RATE_LIMIT_MAX_REQUESTS = 100;
+/** Fixed length of the shared LLM window, in seconds. */
+export const DEFAULT_GLOBAL_RATE_LIMIT_WINDOW_SECONDS = 86_400;
 
 function requireEnv(name: string): string {
   const val = process.env[name];
@@ -198,8 +209,14 @@ export function getRagConfig(): RagConfig {
     rateLimitSecret: requireEnv('RATE_LIMIT_SECRET'),
     rateLimitMaxRequests: intEnv('RATE_LIMIT_MAX_REQUESTS', 10),
     rateLimitWindowSeconds: intEnv('RATE_LIMIT_WINDOW_SECONDS', 600),
-    globalRateLimitMaxRequests: intEnv('GLOBAL_RATE_LIMIT_MAX_REQUESTS', 50),
-    globalRateLimitWindowSeconds: intEnv('GLOBAL_RATE_LIMIT_WINDOW_SECONDS', 86400),
+    globalRateLimitMaxRequests: intEnv(
+      'GLOBAL_RATE_LIMIT_MAX_REQUESTS',
+      DEFAULT_GLOBAL_RATE_LIMIT_MAX_REQUESTS,
+    ),
+    globalRateLimitWindowSeconds: intEnv(
+      'GLOBAL_RATE_LIMIT_WINDOW_SECONDS',
+      DEFAULT_GLOBAL_RATE_LIMIT_WINDOW_SECONDS,
+    ),
     directoryRateLimitMaxRequests: intEnv('DIRECTORY_RATE_LIMIT_MAX_REQUESTS', 100),
     directoryRateLimitWindowSeconds: intEnv('DIRECTORY_RATE_LIMIT_WINDOW_SECONDS', 86400),
     directoryBurstMaxRequests: intEnv('DIRECTORY_BURST_MAX_REQUESTS', 20),

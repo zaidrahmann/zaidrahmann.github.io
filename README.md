@@ -219,14 +219,18 @@ Changing dimensions requires a SQL migration (drop and recreate the `knowledge_c
 
 ## Rate limiting
 
-Limits are enforced atomically in PostgreSQL (advisory locks). The chat route classifies the question first, then consumes only the matching policy. LLM defaults are unchanged. Directory defaults are independent and more generous because those answers never call a model:
+Limits are enforced atomically in PostgreSQL (advisory locks). The chat route classifies the question first, then consumes only the matching policy. A denied request does not increment a counter. Directory defaults are independent and more generous because those answers never call a model.
+
+The shared LLM cap is an emergency cost limit for every visitor. Each visitor already has a separate per-IP allowance (10 requests per 10 minutes), keyed by a hash of the trusted IP, so a burst from one client cannot walk through the shared cap. That per-IP bucket is the visitor limiter; a third counter is not added. One visitor can still reach the shared cap by waiting out the 10-minute windows. That is what the shared cap is for.
+
+The 24-hour windows are fixed from the moment they open. They do not reset at midnight, and they are not a sliding log of individual timestamps.
 
 | Variable | Default | Description |
 |---|---|---|
-| `RATE_LIMIT_MAX_REQUESTS` | 10 | LLM/RAG requests per visitor per window |
-| `RATE_LIMIT_WINDOW_SECONDS` | 600 | LLM/RAG visitor window (10 minutes) |
-| `GLOBAL_RATE_LIMIT_MAX_REQUESTS` | 50 | LLM/RAG requests across all visitors per day |
-| `GLOBAL_RATE_LIMIT_WINDOW_SECONDS` | 86400 | LLM/RAG global window (24 hours) |
+| `RATE_LIMIT_MAX_REQUESTS` | 10 | LLM/RAG requests per visitor IP per window |
+| `RATE_LIMIT_WINDOW_SECONDS` | 600 | LLM/RAG per-IP window (10 minutes) |
+| `GLOBAL_RATE_LIMIT_MAX_REQUESTS` | 100 | Shared LLM/RAG allowance for all visitors |
+| `GLOBAL_RATE_LIMIT_WINDOW_SECONDS` | 86400 | Shared window length (24 hours from when it opened) |
 | `DIRECTORY_RATE_LIMIT_MAX_REQUESTS` | 100 | Directory lookups per visitor per day |
 | `DIRECTORY_RATE_LIMIT_WINDOW_SECONDS` | 86400 | Directory visitor window (24 hours) |
 | `DIRECTORY_BURST_MAX_REQUESTS` | 20 | Directory lookups per visitor per burst window |

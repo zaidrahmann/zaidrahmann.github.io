@@ -22,10 +22,15 @@ export const LLM_GLOBAL_BUCKET_KEY = '__global__';
 export const DIRECTORY_DAILY_PREFIX = 'dir:d:';
 export const DIRECTORY_BURST_PREFIX = 'dir:b:';
 
-export const LLM_VISITOR_LIMIT_MESSAGE =
-  'Too many requests. Please wait a moment and try again.';
-export const LLM_GLOBAL_LIMIT_MESSAGE =
-  'The assistant has reached its daily usage limit. Please try again tomorrow.';
+/**
+ * Visitor copy for both LLM allowance denials (per-IP and shared).
+ * The reset time is separate. This sentence does not name a calendar day,
+ * a provider, or a configuration value.
+ */
+export const LLM_ALLOWANCE_MESSAGE =
+  'The portfolio assistant has reached its current usage allowance. Thank you for your interest! Please check back when the allowance resets.';
+export const LLM_VISITOR_LIMIT_MESSAGE = LLM_ALLOWANCE_MESSAGE;
+export const LLM_GLOBAL_LIMIT_MESSAGE = LLM_ALLOWANCE_MESSAGE;
 export const DIRECTORY_LIMIT_MESSAGE =
   "You're making contact-directory requests a little too frequently. Please wait a moment before trying again.";
 
@@ -55,6 +60,11 @@ export interface DualConsumeRow {
   primaryRemaining: number;
   secondaryRemaining: number;
   retryAfterSeconds: number;
+  /**
+   * False when the backend cannot compute a real window end.
+   * The legacy RPC fallback is the only path that sets this false.
+   */
+  resetAuthoritative?: boolean;
 }
 
 export interface DualConsumeOutcome extends DualConsumeRow {
@@ -71,6 +81,8 @@ export interface PolicyRateLimitResult {
   limit: number;
   remaining: number;
   retryAfterSeconds: number;
+  /** ISO time when a denied visitor can try again. Null when the denial has no real window end. */
+  resetsAt: string | null;
   failOpen: boolean;
 }
 
@@ -158,6 +170,66 @@ export function retryAfterSeconds(
 ): number {
   const endMs = windowStartMs + windowSeconds * 1000;
   return Math.max(1, Math.ceil((endMs - nowMs) / 1000));
+}
+
+export interface RateLimitBucketSnapshot {
+  key: string;
+  windowStartMs: number;
+  count: number;
+}
+
+/**
+ * Seconds until this stored bucket would accept another request.
+ * An expired window or a missing row does not block. This does not write.
+ */
+export function retryAfterForBucket(
+  row: RateLimitBucketSnapshot | undefined,
+  nowMs: number,
+  max: number,
+  windowSeconds: number,
+): number {
+  if (!row) return 0;
+  if (!Number.isFinite(row.windowStartMs) || !Number.isFinite(row.count)) return 0;
+  if (nowMs - row.windowStartMs > windowSeconds * 1000) return 0;
+  if (row.count < max) return 0;
+  return retryAfterSeconds(row.windowStartMs, windowSeconds, nowMs);
+}
+
+/**
+ * The LLM hold for one visitor. The per-IP bucket and the shared `__global__`
+ * bucket are both checked. The visitor can send again only after every
+ * exhausted bucket has reached its window end, so the later end wins.
+ */
+export function llmAllowanceHold(
+  nowMs: number,
+  rows: readonly RateLimitBucketSnapshot[],
+  visitorKey: string,
+  limits: {
+    visitorMax: number;
+    visitorWindowSeconds: number;
+    globalMax: number;
+    globalWindowSeconds: number;
+  },
+): { retryAfterSeconds: number; resetsAt: string } | null {
+  const wait = Math.max(
+    retryAfterForBucket(
+      rows.find((row) => row.key === visitorKey),
+      nowMs,
+      limits.visitorMax,
+      limits.visitorWindowSeconds,
+    ),
+    retryAfterForBucket(
+      rows.find((row) => row.key === LLM_GLOBAL_BUCKET_KEY),
+      nowMs,
+      limits.globalMax,
+      limits.globalWindowSeconds,
+    ),
+  );
+  if (wait <= 0) return null;
+  return {
+    retryAfterSeconds: wait,
+    resetsAt: new Date(nowMs + wait * 1000).toISOString(),
+  };
 }
 
 function snapshotBucket(
@@ -261,11 +333,8 @@ export function visitorMessageForReason(reason: RateLimitReason | null): string 
 }
 
 export function policyRateLimitHeaders(result: PolicyRateLimitResult): Record<string, string> {
-  const headers: Record<string, string> = {
-    'X-RateLimit-Limit': String(result.limit),
-    'X-RateLimit-Remaining': String(result.remaining),
-  };
-  if (!result.allowed && result.retryAfterSeconds > 0) {
+  const headers: Record<string, string> = {};
+  if (!result.allowed && result.resetsAt && result.retryAfterSeconds > 0) {
     headers['Retry-After'] = String(result.retryAfterSeconds);
   }
   return headers;
@@ -289,6 +358,7 @@ function interpretRow(
     limit,
     remaining,
     retryAfterSeconds: row.allowed ? 0 : row.retryAfterSeconds,
+    resetsAt: null,
     failOpen: false,
   };
 }
@@ -304,13 +374,18 @@ export async function consumePolicyRateLimit(opts: {
   const limits = policyLimits(opts.policy, opts.config);
   const keys = policyBucketKeys(opts.policy, opts.visitorKey);
   try {
+    const nowMs = opts.nowMs ?? Date.now();
     const row = await opts.backend.consumeDual({
       primaryKey: keys.primaryKey,
       secondaryKey: keys.secondaryKey,
       limits,
-      nowMs: opts.nowMs ?? Date.now(),
+      nowMs,
     });
-    return interpretRow(opts.policy, limits, row);
+    const result = interpretRow(opts.policy, limits, row);
+    if (!result.allowed && row.resetAuthoritative !== false && row.retryAfterSeconds > 0) {
+      result.resetsAt = new Date(nowMs + row.retryAfterSeconds * 1000).toISOString();
+    }
+    return result;
   } catch (err) {
     opts.onRpcError?.((err as Error).message);
     return {
@@ -321,6 +396,7 @@ export async function consumePolicyRateLimit(opts: {
       limit: limits.primaryMax,
       remaining: limits.primaryMax,
       retryAfterSeconds: 0,
+      resetsAt: null,
       failOpen: true,
     };
   }
@@ -367,6 +443,7 @@ export class MemoryRateLimitStore implements RateLimitBackend {
         primaryRemaining: outcome.primaryRemaining,
         secondaryRemaining: outcome.secondaryRemaining,
         retryAfterSeconds: outcome.retryAfterSeconds,
+        resetAuthoritative: true,
       };
     });
   }
@@ -381,6 +458,17 @@ export class MemoryRateLimitStore implements RateLimitBackend {
 
   keys(): string[] {
     return [...this.buckets.keys()];
+  }
+
+  /** Read-only copy. Does not create rows or increment counters. */
+  readBuckets(keys: readonly string[]): RateLimitBucketSnapshot[] {
+    const rows: RateLimitBucketSnapshot[] = [];
+    for (const key of keys) {
+      const bucket = this.buckets.get(key);
+      if (!bucket) continue;
+      rows.push({ key, windowStartMs: bucket.windowStartMs, count: bucket.count });
+    }
+    return rows;
   }
 }
 
@@ -403,6 +491,29 @@ type DualSqlRow = {
   retry_after_seconds: number;
 };
 
+export async function readRateLimitBuckets(
+  supabase: SupabaseClient,
+  keys: readonly string[],
+): Promise<RateLimitBucketSnapshot[]> {
+  const { data, error } = await supabase
+    .from('rate_limit_buckets')
+    .select('key, window_start, count')
+    .in('key', [...keys]);
+  if (error) throw new Error(error.message);
+
+  const snapshots: RateLimitBucketSnapshot[] = [];
+  for (const row of Array.isArray(data) ? data : []) {
+    if (!row || typeof row !== 'object') continue;
+    const record = row as { key?: unknown; window_start?: unknown; count?: unknown };
+    if (typeof record.key !== 'string') continue;
+    const windowStartMs = new Date(String(record.window_start ?? '')).getTime();
+    const count = typeof record.count === 'number' ? record.count : Number(record.count);
+    if (!Number.isFinite(windowStartMs) || !Number.isFinite(count)) continue;
+    snapshots.push({ key: record.key, windowStartMs, count });
+  }
+  return snapshots;
+}
+
 function fromDualSql(row: DualSqlRow): DualConsumeRow {
   return {
     allowed: row.allowed,
@@ -410,6 +521,7 @@ function fromDualSql(row: DualSqlRow): DualConsumeRow {
     primaryRemaining: row.primary_remaining,
     secondaryRemaining: row.secondary_remaining,
     retryAfterSeconds: row.retry_after_seconds,
+    resetAuthoritative: true,
   };
 }
 
@@ -461,7 +573,8 @@ export function createSupabaseRateLimitBackend(supabase: SupabaseClient): RateLi
         reason: old.reason,
         primaryRemaining: old.visitor_remaining,
         secondaryRemaining: old.global_remaining,
-        retryAfterSeconds: old.allowed ? 0 : 1,
+        retryAfterSeconds: 0,
+        resetAuthoritative: false,
       };
     },
   };

@@ -1105,7 +1105,7 @@ It does not delete PDFs, storage objects, `embedding_spaces`, or rate-limit rows
 
 Retries can multiply the embedding calls, up to 3 attempts. Unchanged documents are detected only by the file hash, so a second ingest of a clean tree does not call Gemini. A sync that rewrites publication titles changes those files and the following ingest embeds them again even if the body is identical.
 
-`countTokens` is a Gemini API call. Treat it as quota, because a 429 on that call fails the embedding. This guide does not invent Google's current free-tier numbers. When the key is exhausted, embedding retries, then throws. Ingest marks the document failed if that happens inside `embedChunks` for Markdown. The chat route returns the quota sentence if the generation error text matches, or the generic search error if the failure happens during retrieval.
+`countTokens` is a Gemini API call. Treat it as quota, because a 429 on that call fails the embedding. This guide does not invent Google's current free-tier numbers. When the key is exhausted, embedding retries, then throws. Ingest marks the document failed if that happens inside `embedChunks` for Markdown. The chat route returns a provider-limit sentence when Gemini reports quota exhaustion, a separate temporary-failure sentence for a provider 5xx, and a search or generation sentence for other failures. An application allowance denial is a 429 with the window end. It is not described as a Gemini quota error.
 
 ### Serving while ingest is down
 
@@ -1113,11 +1113,11 @@ Chunks already stored stay searchable. Ingest being broken does not hide them. T
 
 ### Rate limits
 
-`consume_rate_limit` locks the visitor key and then the global key with `pg_advisory_xact_lock`, reads `rate_limit_buckets`, resets a window when `now() - window_start` is greater than the interval, and increments both counters in the same transaction. The visitor reason string is `visitor_rate_limit` (10 per 10 minutes by default). The global reason is `global_budget_exceeded` (50 per 24 hours by default). The windows are fixed from `window_start`, not a sliding window of individual timestamps. A burst at the end of a window and the start of the next can exceed the intuitive rate.
+`consume_rate_limit` locks the visitor key and then the global key with `pg_advisory_xact_lock`, reads `rate_limit_buckets`, resets a window when `now() - window_start` is greater than the interval, and increments both counters in the same transaction. The visitor reason string is `visitor_rate_limit` (10 per 10 minutes by default, one hashed IP). The global reason is `global_budget_exceeded` (100 per 24-hour window by default, shared by every visitor). The windows are fixed from `window_start`, not a sliding window of individual timestamps. A burst at the end of a window and the start of the next can exceed the intuitive rate.
 
 On Vercel, each visitor IP hashes to its own key. In local dev the header is usually absent, so every local request shares the key for `untrusted`. The global counter is shared by everyone.
 
-`scripts/test-ratelimit.ts` fires concurrent RPCs. Its cleanup deletes `bucket_key`, but the column is `key`. The delete matches nothing. Test rows remain until something calls `cleanup_rate_limits` or you delete `WHERE key = '<hash>'`. The test uses a random hash, so it does not consume the live `__global__` budget only if `p_global_max` stays at the script's 1000. It passes 1000, not the production 50. It does not touch the production global row's limit, but it does increment the `__global__` row using that higher max. Running the test against the production database advances the real global counter. Use a non-production database for that script.
+`scripts/test-ratelimit.ts` fires concurrent RPCs. Its cleanup deletes `bucket_key`, but the column is `key`. The delete matches nothing. Test rows remain until something calls `cleanup_rate_limits` or you delete `WHERE key = '<hash>'`. The test uses a random hash, so it does not consume the live `__global__` budget only if `p_global_max` stays at the script's 1000. It passes 1000, not the production 100. It does not touch the production global row's limit, but it does increment the `__global__` row using that higher max. Running the test against the production database advances the real global counter. Use a non-production database for that script.
 
 ### What is logged
 
@@ -1136,7 +1136,7 @@ Supabase receives document metadata, chunk text, vectors, hashes, storage bytes 
 - Question length 1000 characters. Output budget 1024 tokens. Generation timeout 25 seconds.
 - PDF size default 10 MiB (`PDF_MAX_BYTES`).
 - Context budget 12000 characters of chunk text.
-- Global default 50 chat requests per day, including abstentions and requests that fail after the rate-limit increment.
+- Global default 100 chat requests per 24-hour window, including abstentions and requests that fail after the rate-limit increment. A denied request does not increment the counter.
 - Embedding dimensions fixed at 768.
 - No conversation memory. "Tell me more about that" has no referent unless the visitor repeats the subject.
 
@@ -1156,7 +1156,7 @@ Supabase receives document metadata, chunk text, vectors, hashes, storage bytes 
 | Wrong answer even though the right chunk exists | The model misread it, the heading on the chunk is the neighboring section, overlap glued two topics together, or a closer duplicate won. The evaluator's keyword score does not catch this. | Read the chunk text with the inspection query in Part 5. Compare it to the answer. |
 | Citations missing | The model returned ids that are not chunk UUIDs, or it returned `insufficient_context` with ids that failed the filter. Empty `source_ids` should still show three sources when chunks exist. PDF links are always missing. Markdown links exist only for keys in `TRUSTED_HREFS`. | Compare the document key with the map in `retrieval.ts`. |
 | PDF page looks wrong | One-string extraction becomes page 1. Overlap text belongs to the previous page. A single long line is not split, so a page range can be wide. | `SELECT chunk_index, page_start, page_end, left(content, 120) FROM knowledge_chunks WHERE document_key = '<key>' ORDER BY chunk_index;` |
-| Rate limit you did not expect | Local requests share `untrusted`. The global cap is 50 per day. The test script increments `__global__`. A denied request is 429. A failed rate-limit RPC is allowed. | `SELECT key, count, window_start FROM rate_limit_buckets WHERE key = '__global__';` Do not select visitor keys into a shared document if you treat the hash as sensitive. Reseting the global row is a write: `UPDATE rate_limit_buckets SET count = 0, window_start = now() WHERE key = '__global__';` only when you mean to zero the production budget. |
+| Rate limit you did not expect | Local requests share `untrusted`. The global cap is 100 per 24-hour window. The test script increments `__global__`. A denied request is 429. A failed rate-limit RPC is allowed. | `SELECT key, count, window_start FROM rate_limit_buckets WHERE key = '__global__';` Do not select visitor keys into a shared document if you treat the hash as sensitive. Reseting the global row is a write: `UPDATE rate_limit_buckets SET count = 0, window_start = now() WHERE key = '__global__';` only when you mean to zero the production budget. |
 | Deleted document still answered | Markdown was removed without `--prune`, or a second PDF key still exists, or the answer is still on screen from before the delete. | `SELECT document_key FROM documents WHERE document_key LIKE '%<name>%';` then prune or `rag:pdf delete`. |
 | Knowledge base and database disagree | Ingest was not run, sync rewrote a title and ingest was not run, or a file was edited after the stored hash. | `npm run rag:ingest:dry` prints `[changed]` for files whose hash differs. `npm run rag:check-knowledge` only covers the fields and paths in that script. |
 | `check-knowledge` fails on experience files | It looks for slugs that are not the real filenames. | Compare the error path with `knowledge-base/experience/`. The files `cuet.md` and `sj-innovation.md` are the ones ingest uses. |

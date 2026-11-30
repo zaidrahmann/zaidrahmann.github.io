@@ -6,11 +6,16 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 
-import type { RagConfig } from '../../src/lib/rag/config.ts';
+import {
+  DEFAULT_GLOBAL_RATE_LIMIT_MAX_REQUESTS,
+  DEFAULT_GLOBAL_RATE_LIMIT_WINDOW_SECONDS,
+  type RagConfig,
+} from '../../src/lib/rag/config.ts';
 import {
   DIRECTORY_BURST_PREFIX,
   DIRECTORY_DAILY_PREFIX,
   DIRECTORY_LIMIT_MESSAGE,
+  LLM_ALLOWANCE_MESSAGE,
   LLM_GLOBAL_BUCKET_KEY,
   LLM_GLOBAL_LIMIT_MESSAGE,
   LLM_VISITOR_LIMIT_MESSAGE,
@@ -19,6 +24,7 @@ import {
   consumePolicyRateLimit,
   createSupabaseRateLimitBackend,
   getVisitorKey,
+  llmAllowanceHold,
   policyBucketKeys,
   policyRateLimitHeaders,
 } from '../../src/lib/rag/rate-limit.ts';
@@ -73,6 +79,16 @@ async function take(
 ) {
   return consumePolicyRateLimit({ backend: store, policy, visitorKey, config, nowMs });
 }
+
+describe('shared allowance defaults', () => {
+  it('uses 100 requests in a fixed 24-hour window', () => {
+    assert.equal(DEFAULT_GLOBAL_RATE_LIMIT_MAX_REQUESTS, 100);
+    assert.equal(DEFAULT_GLOBAL_RATE_LIMIT_WINDOW_SECONDS, 86400);
+    assert.equal(LLM_GLOBAL_LIMIT_MESSAGE, LLM_ALLOWANCE_MESSAGE);
+    assert.equal(LLM_VISITOR_LIMIT_MESSAGE, LLM_ALLOWANCE_MESSAGE);
+    assert.doesNotMatch(LLM_ALLOWANCE_MESSAGE, /tomorrow|google|quota|daily/i);
+  });
+});
 
 describe('chat rate-limit policy classification', () => {
   it('treats direct directory lookups as directory policy', () => {
@@ -266,6 +282,76 @@ describe('independent counters', () => {
     const after = await take(store, 'directory', visitorKey, config, t0 + 61_000);
     assert.equal(after.allowed, true);
     assert.equal(store.count(DIRECTORY_BURST_PREFIX + visitorKey), 1);
+  });
+});
+
+describe('reset calculation', () => {
+  it('sets Retry-After to the remaining fixed window, not a calendar day', async () => {
+    const config = testConfig({ globalRateLimitMaxRequests: 1, globalRateLimitWindowSeconds: 86400 });
+    const store = new MemoryRateLimitStore();
+    const visitorKey = getVisitorKey(visitorRequest('203.0.113.10'), config.rateLimitSecret);
+    const t0 = NOW.getTime();
+
+    assert.equal((await take(store, 'llm', visitorKey, config, t0)).allowed, true);
+    const denied = await take(store, 'llm', visitorKey, config, t0 + 60_000);
+    const expected = Math.ceil((86_400_000 - 60_000) / 1000);
+    assert.equal(denied.reason, 'global_budget_exceeded');
+    assert.equal(denied.retryAfterSeconds, expected);
+    assert.equal(denied.resetsAt, new Date(t0 + 60_000 + expected * 1000).toISOString());
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), 1);
+    assert.equal((await take(store, 'llm', visitorKey, config, t0 + 60_000)).allowed, false);
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), 1);
+  });
+
+  it('keeps a second IP inside its own allowance when the first IP is blocked', async () => {
+    const config = testConfig({ rateLimitMaxRequests: 1, globalRateLimitMaxRequests: 100 });
+    const store = new MemoryRateLimitStore();
+    const first = getVisitorKey(visitorRequest('203.0.113.10'), config.rateLimitSecret);
+    const second = getVisitorKey(visitorRequest('203.0.113.20'), config.rateLimitSecret);
+
+    assert.equal((await take(store, 'llm', first, config)).allowed, true);
+    const denied = await take(store, 'llm', first, config);
+    assert.equal(denied.reason, 'visitor_rate_limit');
+    assert.equal(denied.message, LLM_VISITOR_LIMIT_MESSAGE);
+    assert.equal((await take(store, 'llm', second, config)).allowed, true);
+    assert.equal(store.count(first), 1);
+    assert.equal(store.count(second), 1);
+    assert.notEqual(first, second);
+  });
+
+  it('chooses the later end when the per-IP window and the shared window are both closed', () => {
+    const store = new MemoryRateLimitStore();
+    const visitorKey = 'visitor-hash';
+    const t0 = NOW.getTime();
+    store.setCount(visitorKey, 10, t0);
+    store.setCount(LLM_GLOBAL_BUCKET_KEY, 100, t0);
+    const before = store.count(LLM_GLOBAL_BUCKET_KEY);
+    const hold = llmAllowanceHold(
+      t0 + 1000,
+      store.readBuckets([visitorKey, LLM_GLOBAL_BUCKET_KEY]),
+      visitorKey,
+      {
+        visitorMax: 10,
+        visitorWindowSeconds: 600,
+        globalMax: 100,
+        globalWindowSeconds: 86400,
+      },
+    );
+    assert.equal(hold?.retryAfterSeconds, Math.ceil((86_400_000 - 1000) / 1000));
+    assert.equal(store.count(LLM_GLOBAL_BUCKET_KEY), before);
+
+    const expired = llmAllowanceHold(
+      t0 + 86_400_000 + 1,
+      store.readBuckets([visitorKey, LLM_GLOBAL_BUCKET_KEY]),
+      visitorKey,
+      {
+        visitorMax: 10,
+        visitorWindowSeconds: 600,
+        globalMax: 100,
+        globalWindowSeconds: 86400,
+      },
+    );
+    assert.equal(expired, null);
   });
 });
 
