@@ -10,9 +10,9 @@ dist/
 # but allow the placeholder example file to be committed
 !.env.example
 
-# Local duplicate of the CV. The file the site serves is tracked:
-# public/documents/Zaid_Rehman_CV.pdf
-Zaid_Rehman_CV.pdf
+# Root duplicate only. A name without a leading slash would also
+# ignore public/documents/Zaid_Rehman_CV.pdf, which must stay tracked.
+/Zaid_Rehman_CV.pdf
 
 # editor and OS
 .DS_Store
