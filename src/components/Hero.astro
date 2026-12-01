@@ -60,14 +60,9 @@ const familyName = familyParts.join(" ");
             </li>
             {
               cvAvailable ? (
-                <>
-                  <li>
-                    <CvFileLink kind="view" />
-                  </li>
-                  <li>
-                    <CvFileLink kind="download" />
-                  </li>
-                </>
+                <li>
+                  <CvFileLink />
+                </li>
               ) : (
                 <li>
                   <a class="text-link" href={`mailto:${site.email}`} aria-label="Request CV by email">
@@ -86,7 +81,7 @@ const familyName = familyParts.join(" ");
         <img
           src={site.portraits[0]}
           alt={`Portrait of ${site.name}`}
-          class="h-auto w-full border border-line"
+          class="h-auto w-full border border-divider"
           width="1200"
           height="1552"
         />

@@ -212,12 +212,12 @@ const suggestions = [
     border: none;
     border-radius: 50%;
     background: var(--color-accent);
-    color: #fff;
+    color: var(--color-on-accent);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 14px rgba(122, 62, 54, 0.28);
+    box-shadow: var(--shadow-launcher);
     touch-action: manipulation;
   }
 
@@ -252,11 +252,11 @@ const suggestions = [
     height: min(36rem, calc(100dvh - 6.6rem));
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto auto;
-    background: #fff;
+    background: var(--color-surface);
     color: var(--color-ink);
     border: 1px solid var(--color-line);
     border-radius: 0.8rem;
-    box-shadow: 0 12px 32px rgba(28, 25, 23, 0.1), 0 1px 3px rgba(28, 25, 23, 0.06);
+    box-shadow: var(--shadow-panel);
     overflow: hidden;
     overflow: clip;
     opacity: 0;
@@ -305,7 +305,7 @@ const suggestions = [
     align-items: flex-start;
     gap: 0.65rem;
     padding: 0.8rem 0.5rem 0.75rem 0.9rem;
-    background: #fff;
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-line);
   }
 
@@ -360,7 +360,7 @@ const suggestions = [
     width: 1.15rem;
     height: 1.15rem;
     border-radius: 0.3rem;
-    background: color-mix(in srgb, var(--color-accent) 12%, #fff);
+    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
     color: var(--color-accent);
   }
 
@@ -439,7 +439,7 @@ const suggestions = [
   }
 
   .chat-message.is-user .chat-body {
-    background: color-mix(in srgb, var(--color-accent) 11%, #fff);
+    background: color-mix(in srgb, var(--color-accent) 11%, var(--color-surface));
     border: 1px solid color-mix(in srgb, var(--color-accent) 26%, var(--color-line));
     border-radius: 0.65rem 0.65rem 0.18rem 0.65rem;
     padding: 0.5rem 0.72rem;
@@ -455,15 +455,15 @@ const suggestions = [
 
   .chat-message.is-assistant .chat-body {
     width: 100%;
-    background: #fff;
+    background: var(--color-surface);
     border: 1px solid var(--color-line);
     border-radius: 0.18rem 0.7rem 0.7rem 0.7rem;
     padding: 0.8rem 0.9rem 0.75rem;
   }
 
   .chat-message.is-error .chat-body {
-    background: #fbf6f4;
-    border-color: #e3cdc7;
+    background: var(--color-error-bg);
+    border-color: var(--color-error-border);
   }
 
   .chat-prose {
@@ -652,13 +652,13 @@ const suggestions = [
     margin: 0;
     font-size: 0.875rem;
     line-height: 1.55;
-    color: #6e342d;
+    color: var(--color-error);
   }
 
   .chat-allowance {
     margin: 0;
     padding: 0.75rem 0.85rem 0.15rem;
-    background: #fff;
+    background: var(--color-surface);
   }
 
   .chat-allowance[hidden] {
@@ -678,7 +678,7 @@ const suggestions = [
   }
 
   .chat-intro .chat-allowance-card {
-    background: #fff;
+    background: var(--color-surface);
   }
 
   .chat-allowance-head {
@@ -768,7 +768,7 @@ const suggestions = [
   .chat-retry {
     margin-top: 0.65rem;
     border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
-    background: #fff;
+    background: var(--color-surface);
     color: var(--color-accent-deep);
     border-radius: 0.4rem;
     padding: 0.3rem 0.6rem;
@@ -800,7 +800,7 @@ const suggestions = [
     font-size: 0.8125rem;
     line-height: 1.4;
     color: var(--color-ink);
-    background: #fff;
+    background: var(--color-surface);
     border: 1px solid var(--color-line);
     border-radius: 0.5rem;
     padding: 0.48rem 0.68rem;
@@ -822,7 +822,7 @@ const suggestions = [
   .chat-disclaimer {
     position: relative;
     z-index: 2;
-    background: #fff;
+    background: var(--color-surface);
   }
 
   .chat-form {
@@ -846,7 +846,7 @@ const suggestions = [
     font-size: 0.9rem;
     line-height: 1.45;
     color: var(--color-ink);
-    background: #fff;
+    background: var(--color-surface);
     overflow-y: auto;
   }
 
@@ -865,7 +865,7 @@ const suggestions = [
     border: none;
     border-radius: 0.55rem;
     background: var(--color-accent);
-    color: #fff;
+    color: var(--color-on-accent);
     cursor: pointer;
     display: flex;
     align-items: center;

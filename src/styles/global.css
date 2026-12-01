@@ -6,19 +6,43 @@
 @theme {
   --font-sans: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-serif: Lato, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --color-paper: #f7f4ef;
-  --color-ink: #1c1917;
-  --color-muted: #5e5952;
-  --color-faint: #6f6a63;
-  --color-line: #e4ddd4;
-  --color-accent: #7a3e36;
-  --color-accent-deep: #5c2e28;
+
+  /* ── Light-theme base tokens ─────────────────────────────────── */
+  --color-paper: #f7f4ef;       /* page background                 */
+  --color-surface: #ffffff;     /* raised chrome (cards, panels)   */
+  --color-ink: #1c1917;         /* primary text                    */
+  --color-muted: #5e5952;       /* secondary text, nav links       */
+  --color-faint: #6f6a63;       /* tertiary text, placeholders     */
+  --color-line: #e4ddd4;        /* borders & dividers              */
+  --color-accent: #7a3e36;      /* links, highlights, icons        */
+  --color-accent-deep: #5c2e28; /* hover on accent elements        */
+  --color-on-accent: #ffffff;   /* text/icon on filled accent bg   */
+
+  /* ── Structural / layout divider (section separators, list rules)
+     Intentionally lighter than --color-line, which is reserved for
+     functional borders on cards, inputs, and chrome elements. ── */
+  --color-divider: #e4ddd4;    /* same as --color-line in light mode  */
+
+  /* ── Semantic state tokens ───────────────────────────────────── */
+  --color-selection: #eadfd6;       /* ::selection background      */
+  --color-error: #7a3e36;           /* error message text          */
+  --color-error-bg: #fbf6f4;        /* error card background       */
+  --color-error-border: #e3cdc7;    /* error card border           */
+
+  /* ── Shadow tokens ───────────────────────────────────────────── */
+  --shadow-launcher: 0 4px 14px rgba(122, 62, 54, 0.28);
+  --shadow-panel: 0 12px 32px rgba(28, 25, 23, 0.1), 0 1px 3px rgba(28, 25, 23, 0.06);
+  --shadow-menu: 0 4px 16px rgba(28, 25, 23, 0.1);
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
   }
 
   body {
@@ -46,7 +70,7 @@
   }
 
   ::selection {
-    background: #eadfd6;
+    background: var(--color-selection);
     color: var(--color-ink);
   }
 
@@ -160,5 +184,74 @@
 @media (min-width: 640px) {
   .wrap {
     padding-inline: 1.5rem;
+  }
+}
+
+/* ── Dark-mode token overrides ───────────────────────────────────────
+   Applied by the pre-paint inline script in BaseLayout.astro before
+   the browser first renders, preventing any flash of the light theme.
+   All page and component utilities reference var(--color-*) so they
+   automatically follow these overrides.
+   ─────────────────────────────────────────────────────────────────── */
+html[data-theme="dark"] {
+  /* Surfaces */
+  --color-paper: #1c1917;
+  --color-surface: #262320;
+
+  /* Text */
+  --color-ink: #f3efe8;
+  --color-muted: #c4bbb2;
+  --color-faint: #9c948b;
+
+  /* Borders — intentionally stronger than light hairlines so they
+     remain visible against charcoal backgrounds (3.3:1 on surface). */
+  --color-line: #7a726a;
+
+  /* Divider — deliberately near-invisible hairline (~1.2:1) matching
+     the barely-perceptible quality of the light-theme section rules. */
+  --color-divider: #2e2b28;
+
+  /* Accent — lightened for legibility on dark surfaces.
+     Hover goes lighter still (accent-deep) instead of darker. */
+  --color-accent: #e4b5a8;
+  --color-accent-deep: #f0cfc6;
+  --color-on-accent: #1c1917;
+
+  /* States */
+  --color-selection: #5c403a;
+  --color-error: #f0c2b8;
+  --color-error-bg: #3a2824;
+  --color-error-border: #a9786e;
+
+  /* Shadows — black-based, appropriate for dark surfaces */
+  --shadow-launcher: 0 4px 14px rgba(228, 181, 168, 0.2);
+  --shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --shadow-menu: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+/* ── Print reset ─────────────────────────────────────────────────────
+   Always print in light colours regardless of the visitor's theme
+   preference, so text on paper stays legible.
+   ─────────────────────────────────────────────────────────────────── */
+@media print {
+  html[data-theme="dark"] {
+    --color-paper: #f7f4ef;
+    --color-surface: #ffffff;
+    --color-ink: #1c1917;
+    --color-muted: #5e5952;
+    --color-faint: #6f6a63;
+    --color-line: #e4ddd4;
+    --color-accent: #7a3e36;
+    --color-accent-deep: #5c2e28;
+    --color-on-accent: #ffffff;
+    --color-selection: #eadfd6;
+    --color-error: #7a3e36;
+    --color-error-bg: #fbf6f4;
+    --color-error-border: #e3cdc7;
+    --color-divider: #e4ddd4;
+    --shadow-launcher: 0 4px 14px rgba(122, 62, 54, 0.28);
+    --shadow-panel: 0 12px 32px rgba(28, 25, 23, 0.1), 0 1px 3px rgba(28, 25, 23, 0.06);
+    --shadow-menu: 0 4px 16px rgba(28, 25, 23, 0.1);
+    color-scheme: light;
   }
 }

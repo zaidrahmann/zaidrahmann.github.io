@@ -21,7 +21,7 @@ let index = 0;
 >
   <Nav />
   <main id="top">
-    <div class="border-t border-line py-14 sm:py-[4.5rem]">
+    <div class="border-t border-divider py-14 sm:py-[4.5rem]">
       <div class="wrap">
         <h1 class="text-[1.85rem] text-ink sm:text-[2.05rem]">Publications</h1>
         <p class="mt-5 max-w-[40rem] leading-relaxed">{site.publicationsIntro}</p>
@@ -46,7 +46,7 @@ let index = 0;
                       .join(", ");
 
                     return (
-                      <li class="border-t border-line py-6">
+                      <li class="border-t border-divider py-6">
                         <article class="grid grid-cols-[1.6rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[2rem_minmax(0,1fr)]">
                           <p class="pt-1 font-serif text-muted">{number}</p>
                           <div class="min-w-0">

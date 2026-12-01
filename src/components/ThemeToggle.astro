@@ -1,0 +1,394 @@
+---
+/**
+ * ThemeToggle — compact Light / Dark / System preference menu.
+ *
+ * Rendered server-side in a neutral state; the client script reads
+ * data-theme-preference from <html> (set before paint by BaseLayout's
+ * inline script) and updates aria-checked states and the button label.
+ *
+ * Keyboard contract (ARIA menu button pattern):
+ *   Button: Enter / Space / ArrowDown — open and focus first item
+ *   Menu:   ArrowUp / ArrowDown       — move focus
+ *           Home / End                — jump to first / last
+ *           Enter / Space             — select, close, return focus
+ *           Escape / Tab              — close, return focus to button
+ *   Click outside or second button click — close
+ */
+---
+
+<div class="theme-toggle no-print" style="position: relative;">
+  <button
+    id="theme-btn"
+    type="button"
+    class="theme-toggle__btn"
+    aria-label="Change theme"
+    aria-expanded="false"
+    aria-haspopup="true"
+    aria-controls="theme-menu"
+  >
+    <!-- Sun — shown in light mode -->
+    <svg
+      class="theme-icon theme-icon--sun"
+      aria-hidden="true"
+      focusable="false"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+    <!-- Moon — shown in dark mode -->
+    <svg
+      class="theme-icon theme-icon--moon"
+      aria-hidden="true"
+      focusable="false"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+    </svg>
+  </button>
+
+  <div
+    id="theme-menu"
+    role="menu"
+    aria-label="Select theme"
+    hidden
+    class="theme-toggle__menu"
+  >
+    <button
+      class="theme-toggle__option"
+      role="menuitemradio"
+      aria-checked="false"
+      data-pref="light"
+      type="button"
+    >
+      <svg class="theme-toggle__check" aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 12 12">
+        <polyline points="2 6 5 9 10 3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      </svg>
+      Light
+    </button>
+    <button
+      class="theme-toggle__option"
+      role="menuitemradio"
+      aria-checked="false"
+      data-pref="dark"
+      type="button"
+    >
+      <svg class="theme-toggle__check" aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 12 12">
+        <polyline points="2 6 5 9 10 3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      </svg>
+      Dark
+    </button>
+    <button
+      class="theme-toggle__option"
+      role="menuitemradio"
+      aria-checked="false"
+      data-pref="system"
+      type="button"
+    >
+      <svg class="theme-toggle__check" aria-hidden="true" focusable="false" width="12" height="12" viewBox="0 0 12 12">
+        <polyline points="2 6 5 9 10 3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"></polyline>
+      </svg>
+      System
+    </button>
+  </div>
+</div>
+
+<style is:global>
+  /* ── Button ───────────────────────────────────────────────────── */
+  .theme-toggle__btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: none;
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+    border-radius: 0.3rem;
+    padding: 0;
+    touch-action: manipulation;
+  }
+
+  .theme-toggle__btn:hover {
+    color: var(--color-ink);
+  }
+
+  .theme-toggle__btn:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  /* ── Icon visibility driven by data-theme on <html> ──────────── */
+  .theme-icon--moon {
+    display: none;
+  }
+
+  html[data-theme="dark"] .theme-icon--moon {
+    display: block;
+  }
+
+  html[data-theme="dark"] .theme-icon--sun {
+    display: none;
+  }
+
+  /* ── Dropdown menu ────────────────────────────────────────────── */
+  .theme-toggle__menu {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    right: 0;
+    z-index: 50;
+    min-width: 7.5rem;
+    padding: 0.3rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    box-shadow: var(--shadow-menu);
+  }
+
+  .theme-toggle__menu[hidden] {
+    display: none;
+  }
+
+  /* ── Menu items ───────────────────────────────────────────────── */
+  .theme-toggle__option {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    padding: 0.4rem 0.6rem;
+    border: none;
+    background: transparent;
+    color: var(--color-ink);
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    cursor: pointer;
+    border-radius: 0.3rem;
+    text-align: left;
+    touch-action: manipulation;
+  }
+
+  .theme-toggle__option:hover {
+    background: var(--color-paper);
+  }
+
+  .theme-toggle__option:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+
+  /* Check mark — always occupies space so text doesn't shift */
+  .theme-toggle__check {
+    flex-shrink: 0;
+    visibility: hidden;
+    color: var(--color-accent);
+  }
+
+  .theme-toggle__option[aria-checked="true"] .theme-toggle__check {
+    visibility: visible;
+  }
+
+  .theme-toggle__option[aria-checked="true"] {
+    color: var(--color-accent);
+    font-weight: 700;
+  }
+</style>
+
+<script>
+  import { parsePreference, resolveTheme, THEME_STORAGE_KEY, THEME_COLOR } from "../lib/theme";
+  import type { ThemePreference, ResolvedTheme } from "../lib/theme";
+
+  // ── State ────────────────────────────────────────────────────────
+  const html = document.documentElement;
+  const btn = document.getElementById("theme-btn") as HTMLButtonElement | null;
+  const menu = document.getElementById("theme-menu") as HTMLElement | null;
+  if (!btn || !menu) throw new Error("ThemeToggle: missing DOM elements");
+
+  const options = Array.from(
+    menu.querySelectorAll<HTMLButtonElement>(".theme-toggle__option")
+  );
+
+  // Track the matchMedia listener so we can remove it when switching away
+  // from the "system" preference.
+  let mediaListener: ((e: MediaQueryListEvent) => void) | null = null;
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+
+  // ── Core apply function ──────────────────────────────────────────
+  function applyTheme(preference: ThemePreference, save: boolean) {
+    const resolved: ResolvedTheme = resolveTheme(preference, mq.matches);
+
+    // 1. Update <html> attributes
+    html.setAttribute("data-theme", resolved);
+    html.setAttribute("data-theme-preference", preference);
+
+    // 2. color-scheme so native controls follow
+    html.style.colorScheme = resolved;
+
+    // 3. theme-color meta for mobile browser chrome
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", THEME_COLOR[resolved]);
+
+    // 4. Persist — only save an explicit light/dark choice; "system"
+    //    removes the key so absence means system (never store system).
+    if (save) {
+      try {
+        if (preference === "system") {
+          localStorage.removeItem(THEME_STORAGE_KEY);
+        } else {
+          localStorage.setItem(THEME_STORAGE_KEY, preference);
+        }
+      } catch (_) {
+        // localStorage blocked; preference lives in memory for this tab
+      }
+    }
+
+    // 5. Wire / unwire OS change listener
+    if (mediaListener) {
+      mq.removeEventListener("change", mediaListener);
+      mediaListener = null;
+    }
+    if (preference === "system") {
+      mediaListener = (e: MediaQueryListEvent) => {
+        const updated = resolveTheme("system", e.matches);
+        html.setAttribute("data-theme", updated);
+        html.style.colorScheme = updated;
+        const m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", THEME_COLOR[updated]);
+      };
+      mq.addEventListener("change", mediaListener);
+    }
+
+    // 6. Update menu aria-checked states
+    for (const opt of options) {
+      opt.setAttribute(
+        "aria-checked",
+        String(opt.dataset.pref === preference)
+      );
+    }
+
+    // 7. Update button label
+    const labels: Record<ThemePreference, string> = {
+      light: "Theme: light",
+      dark: "Theme: dark",
+      system: "Theme: system (follows OS)",
+    };
+    btn!.setAttribute("aria-label", labels[preference]);
+  }
+
+  // ── Menu open / close ────────────────────────────────────────────
+  function openMenu() {
+    menu!.removeAttribute("hidden");
+    btn!.setAttribute("aria-expanded", "true");
+    // Focus the currently checked option, or the first option
+    const checked = options.find((o) => o.getAttribute("aria-checked") === "true");
+    (checked ?? options[0])?.focus();
+  }
+
+  function closeMenu(returnFocus = true) {
+    menu!.setAttribute("hidden", "");
+    btn!.setAttribute("aria-expanded", "false");
+    if (returnFocus) btn!.focus();
+  }
+
+  // ── Button click ─────────────────────────────────────────────────
+  btn.addEventListener("click", () => {
+    const isOpen = btn.getAttribute("aria-expanded") === "true";
+    if (isOpen) closeMenu();
+    else openMenu();
+  });
+
+  // ── Button keyboard ──────────────────────────────────────────────
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      openMenu();
+    }
+  });
+
+  // ── Menu keyboard ────────────────────────────────────────────────
+  menu.addEventListener("keydown", (e) => {
+    const focused = document.activeElement as HTMLButtonElement | null;
+    const idx = focused ? options.indexOf(focused) : -1;
+
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        options[(idx + 1) % options.length]?.focus();
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        options[(idx - 1 + options.length) % options.length]?.focus();
+        break;
+      case "Home":
+        e.preventDefault();
+        options[0]?.focus();
+        break;
+      case "End":
+        e.preventDefault();
+        options[options.length - 1]?.focus();
+        break;
+      case "Escape":
+        e.preventDefault();
+        closeMenu(true);
+        break;
+      case "Tab":
+        // Let Tab leave but close the menu without stealing focus
+        closeMenu(false);
+        break;
+    }
+  });
+
+  // ── Option click ─────────────────────────────────────────────────
+  for (const opt of options) {
+    opt.addEventListener("click", () => {
+      const pref = parsePreference(opt.dataset.pref);
+      applyTheme(pref, true);
+      closeMenu(true);
+    });
+  }
+
+  // ── Click outside ────────────────────────────────────────────────
+  document.addEventListener("click", (e) => {
+    if (
+      btn!.getAttribute("aria-expanded") === "true" &&
+      !btn!.contains(e.target as Node) &&
+      !menu!.contains(e.target as Node)
+    ) {
+      closeMenu(false);
+    }
+  });
+
+  // ── Cross-tab sync via storage event ─────────────────────────────
+  window.addEventListener("storage", (e) => {
+    if (e.key !== THEME_STORAGE_KEY) return;
+    // Another tab changed the preference; sync this tab (save = false
+    // since the other tab already wrote to storage).
+    const pref = parsePreference(e.newValue ?? undefined);
+    applyTheme(pref, false);
+  });
+
+  // ── Initialise UI from the preference set by the pre-paint script ─
+  applyTheme(parsePreference(html.getAttribute("data-theme-preference") ?? undefined), false);
+</script>

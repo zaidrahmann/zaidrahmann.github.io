@@ -2,6 +2,8 @@
 
 A single-page academic portfolio with an AI-powered RAG (Retrieval-Augmented Generation) chat assistant. The stack is Astro + TypeScript + Tailwind CSS + Supabase pgvector + Gemini API. Content lives in `src/data` so the page components do not need to change for ordinary updates.
 
+The site supports Light, Dark, and System themes. See [`docs/THEME.md`](docs/THEME.md) for the colour-token architecture, flash-prevention strategy, and guidance on writing theme-compatible styles.
+
 ## Install
 
 ```bash
@@ -46,7 +48,7 @@ Phone Chrome keeps `window.innerHeight` in step with the visual viewport. A chec
 - `shouldPinChatPanel()` in `src/components/chatbot/render.ts` pins on a screen 640px or narrower as soon as the composer is focused. It does not wait for the keyboard to finish animating, so the launcher gap is not left visible. A stored closed height that is at least 72px taller than the current visual viewport is only a fallback. It does not read `window.innerHeight`.
 - The pin sets `top` and `height` from the visual viewport, with an 8px margin (`chatPanelBox`). The keyboard height is not subtracted again. `is-keyboard` hides the launcher. The inline transform is `none`, because any transform, including `translateY(0)`, ties a fixed element to the transformed box instead of the visible area.
 - At 640px and below, the open panel's stylesheet transform is `none` even while the keyboard is closed.
-- The panel uses `overflow: clip` (with `overflow: hidden` behind it for older browsers) so it is not a scroll container WebKit can slide to reveal the textarea. The conversation scrolls in `.chat-log`. The composer and disclaimer sit above that log on a solid white background.
+- The panel uses `overflow: clip` (with `overflow: hidden` behind it for older browsers) so it is not a scroll container WebKit can slide to reveal the textarea. The conversation scrolls in `.chat-log`. The composer and disclaimer sit above that log on an opaque `var(--color-surface)` background (white in light mode, `#262320` in dark mode — do not hard-code `#fff` or the dark theme will break).
 - Focusing the field on a phone adds `chat-page-lock` on `<html>`, which fixes the page so WebKit cannot pan it under the panel. The lock is removed when the field blurs or the panel closes, and the previous scroll position is restored. Opening the panel does not focus the field, so the keyboard stays down until the visitor taps it. `placePanel()` also runs on visual-viewport resize and scroll, and again at 0, 50, 150, 300, and 600ms after focus, because the keyboard animation is late. A blur cancels those pending checks and runs its own at 150ms and 450ms, so a late focus timer cannot pin the panel after the keyboard has closed. Desktop still focuses the field and is not pinned.
 
 The viewport meta includes `interactive-widget=resizes-content`. Where Chrome honors it, the layout viewport shrinks with the keyboard. The pin still uses the visual viewport's height, so that meta tag and the script do not subtract the keyboard twice. iOS may ignore the meta tag; the stored-height check still pins.

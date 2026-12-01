@@ -8,7 +8,7 @@ interface Props {
 const { id, title, intro } = Astro.props;
 ---
 
-<section id={id} class="border-t border-line py-14 sm:py-[4.5rem]">
+<section id={id} class="border-t border-divider py-14 sm:py-[4.5rem]">
   <div class="wrap">
     <h2 class="text-[1.85rem] text-ink sm:text-[2.05rem]">{title}</h2>
     {intro && <p class="mt-5 max-w-[40rem] leading-relaxed">{intro}</p>}

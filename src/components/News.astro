@@ -4,10 +4,10 @@ import { news } from "../data/news";
 ---
 
 <Section id="news" title="News">
-  <ul class="border-t border-line">
+  <ul class="border-t border-divider">
     {
       news.map((item) => (
-        <li class="grid grid-cols-1 gap-1 border-b border-line py-3.5 sm:grid-cols-[7.75rem_minmax(0,1fr)] sm:gap-x-6 sm:py-3">
+        <li class="grid grid-cols-1 gap-1 border-b border-divider py-3.5 sm:grid-cols-[7.75rem_minmax(0,1fr)] sm:gap-x-6 sm:py-3">
           <p class="text-[0.95rem] text-muted">{item.date}</p>
           <p class="leading-relaxed">
             {item.parts.map((part) =>

@@ -9,10 +9,8 @@ import { site } from "../data/site";
   {
     cvAvailable ? (
       <p class="text-[1.05rem]">
-        <CvFileLink kind="view" />
+        <CvFileLink />
         <span class="text-muted"> (PDF)</span>
-        <span class="text-muted"> · </span>
-        <CvFileLink kind="download" />
       </p>
     ) : (
       <p class="text-[1.05rem]">

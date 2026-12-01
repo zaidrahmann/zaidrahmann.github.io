@@ -34,6 +34,31 @@ const person = {
 <!doctype html>
 <html lang="en">
   <head>
+    {/*
+      ── Theme initialisation ──────────────────────────────────────────────
+      This inline script MUST be the very first element in <head> so it
+      runs synchronously before the browser paints anything, preventing any
+      flash of the wrong theme.
+
+      It mirrors the logic in src/lib/theme.ts (marked "// SYNC").  It
+      cannot import that module because ES modules are deferred.
+      ─────────────────────────────────────────────────────────────────── */}
+    <script is:inline>
+      (function () {
+        // SYNC with src/lib/theme.ts — parsePreference + resolveTheme
+        var raw = "system";
+        try { raw = window.localStorage.getItem("theme") || "system"; } catch (_) {}
+        var pref = (raw === "light" || raw === "dark" || raw === "system") ? raw : "system";
+        var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var theme = dark ? "dark" : "light";
+        var html = document.documentElement;
+        html.setAttribute("data-theme", theme);
+        html.setAttribute("data-theme-preference", pref);
+        // Update the theme-color meta so mobile browser chrome matches.
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#1c1917" : "#f7f4ef");
+      })();
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>{title}</title>

@@ -1,5 +1,6 @@
 ---
 import CvFileLink from "./CvFileLink.astro";
+import ThemeToggle from "./ThemeToggle.astro";
 import { cvAvailable } from "../lib/cv";
 import { nav, site } from "../data/site";
 ---
@@ -10,28 +11,32 @@ import { nav, site } from "../data/site";
       <a href="#top" class="font-serif text-[1.05rem] tracking-[-0.02em] text-ink">
         {site.name}
       </a>
-      <nav class="hidden items-center gap-x-5 md:flex" aria-label="Primary">
-        {
-          nav.map((item) =>
-            item.href === "/#cv" && cvAvailable ? (
-              <CvFileLink kind="view" linkClass="nav-link" label={item.label} />
-            ) : (
-              <a class="nav-link" href={item.href}>
-                {item.label}
-              </a>
-            ),
-          )
-        }
-      </nav>
-      <button
-        id="menu-button"
-        class="no-print nav-link md:hidden"
-        type="button"
-        aria-expanded="false"
-        aria-controls="mobile-menu"
-      >
-        Menu
-      </button>
+      <!-- Right-hand cluster: desktop nav links + theme toggle + mobile Menu button -->
+      <div class="flex items-center gap-x-2">
+        <nav class="hidden items-center gap-x-5 md:flex" aria-label="Primary">
+          {
+            nav.map((item) =>
+              item.href === "/#cv" && cvAvailable ? (
+                <CvFileLink linkClass="nav-link" label={item.label} />
+              ) : (
+                <a class="nav-link" href={item.href}>
+                  {item.label}
+                </a>
+              ),
+            )
+          }
+        </nav>
+        <ThemeToggle />
+        <button
+          id="menu-button"
+          class="no-print nav-link md:hidden"
+          type="button"
+          aria-expanded="false"
+          aria-controls="mobile-menu"
+        >
+          Menu
+        </button>
+      </div>
     </div>
   </div>
   <div id="mobile-menu" class="no-print border-t border-line md:hidden" hidden>
@@ -39,7 +44,7 @@ import { nav, site } from "../data/site";
       {
         nav.map((item) =>
           item.href === "/#cv" && cvAvailable ? (
-            <CvFileLink kind="view" linkClass="nav-link" label={item.label} />
+            <CvFileLink linkClass="nav-link" label={item.label} />
           ) : (
             <a class="nav-link" href={item.href}>
               {item.label}

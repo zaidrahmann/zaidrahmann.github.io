@@ -16,7 +16,7 @@
     "rag:reembed": "tsx scripts/reembed.ts",
     "rag:eval": "tsx scripts/evaluate.ts",
     "rag:test-ratelimit": "tsx scripts/test-ratelimit.ts",
-    "test": "node --experimental-vm-modules --import tsx/esm --test tests/rag/*.test.ts"
+    "test": "node --experimental-vm-modules --import tsx/esm --test tests/rag/*.test.ts tests/theme/*.test.ts"
   },
   "dependencies": {
     "@astrojs/vercel": "^11.0.22",
