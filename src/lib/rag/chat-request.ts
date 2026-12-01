@@ -23,6 +23,7 @@ import type { ChatResponse, ModelAnswer, RetrievalResult } from './types.ts';
 import { classifyModelFailure, modelFailureMessage } from './model-failure.ts';
 import {
   LLM_ALLOWANCE_MESSAGE,
+  LLM_BACKEND_UNAVAILABLE_MESSAGE,
   LLM_GLOBAL_BUCKET_KEY,
   classifyChatRateLimitPolicy,
   consumePolicyRateLimit,
@@ -167,6 +168,27 @@ async function runChat(
   });
 
   if (!rateLimit.allowed) {
+    if (rateLimit.reason === 'backend_unavailable') {
+      // Rate-limit backend is unreachable: fail closed for LLM traffic.
+      // Return 503 without calling retrieve or generate.
+      writeLog({
+        requestId,
+        requestCategory: policy,
+        rateLimitPolicy: policy,
+        rateLimitEvent: 'backend_unavailable',
+        retrievalInvoked: false,
+        generationInvoked: false,
+        modelInvoked: false,
+        modelProvider: 'none',
+        httpStatus: 503,
+      });
+      return chatErrorResponse(
+        503,
+        rateLimit.message ?? LLM_BACKEND_UNAVAILABLE_MESSAGE,
+        requestId,
+      );
+    }
+    // Quota denial: visitor or global allowance exhausted.
     writeLog({
       requestId,
       requestCategory: policy,

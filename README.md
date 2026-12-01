@@ -31,12 +31,36 @@ The static site is written to `dist/`.
 
 ## RAG Chat Assistant
 
-A floating chat widget in the bottom-right corner lets visitors ask questions about Zaid's research, publications, projects, and academic background. It uses:
+Visitors use the floating widget to ask about Zaid's public research, publications, projects, experience, and contact details. Direct lookups for email, profiles, age, the public city, and private or financial questions are answered in TypeScript and do not call a model. Every other question is embedded with Gemini, searched in Supabase with pgvector, answered by Gemini on Vercel (or by a local Sonnet deployment when that is configured), and then checked by a deterministic grounding pass before it is rendered. The stack is Astro, TypeScript, Tailwind CSS, Supabase Postgres with pgvector, and the Gemini API. PDF text is extracted with `unpdf` and embedded by a separate worker.
 
-- **Retrieval**: Supabase PostgreSQL + pgvector (cosine similarity search, 768-dimensional `gemini-embedding-001` embeddings)
-- **Generation**: Gemini `gemini-3.5-flash-lite` (free tier) with structured JSON output
-- **Rate limiting**: PostgreSQL advisory locks, visitor IP hashed with `RATE_LIMIT_SECRET`. LLM/RAG traffic has a per-visitor cap and a global daily budget. Deterministic directory lookups (email, LinkedIn, Scholar) use a separate visitor daily and burst cap and do not consume the Gemini budget.
-- **Knowledge base**: Markdown files in `knowledge-base/` generated from `src/data/` (never drifts from portfolio content)
+The authoritative write-up is in [`docs/ai-assistant/`](docs/ai-assistant/00-overview.md):
+
+- [Overview and architecture](docs/ai-assistant/00-overview.md)
+- [Diagrams](docs/ai-assistant/architecture.md)
+- [Configuration reference](docs/ai-assistant/09-configuration-reference.md)
+- [Testing](docs/ai-assistant/11-testing-and-evaluation.md)
+- [Operations and troubleshooting](docs/ai-assistant/12-operations-and-troubleshooting.md)
+
+Operational defaults used by that system:
+
+- **Retrieval**: Supabase PostgreSQL + pgvector (cosine similarity, 768-dimensional `gemini-embedding-001` embeddings). There is no HNSW index.
+- **Generation**: Gemini `gemini-3.5-flash-lite` on Vercel, with structured JSON. Local development uses Azure Sonnet when the Sonnet variables are set. Embeddings stay on Gemini either way.
+- **Rate limiting**: PostgreSQL advisory locks. The visitor IP is taken from `x-vercel-forwarded-for` and hashed with `RATE_LIMIT_SECRET`. LLM traffic has a per-visitor cap and a shared cap. Directory lookups use a separate daily cap and a burst cap.
+- **Knowledge base**: Markdown in `knowledge-base/`, plus optional PDFs in a private Storage bucket. Chat does not read the Markdown files directly.
+
+### Technical reference
+
+A visitor message is classified in the chat API before any model call. Contact details, age, the public city, and matching private or financial questions are answered from site data and do not call Gemini. Other questions are embedded, retrieved from Supabase pgvector, answered by Gemini as JSON, and then filtered by a deterministic evidence check that can remove unsupported sentences and choose public source links. Local development can send the answer step to Azure Anthropic instead; embeddings stay on Gemini, and production forces Gemini.
+
+Stack: Astro, TypeScript, Tailwind, Vercel, Supabase Postgres with pgvector, and the Gemini API (`gemini-embedding-001` for vectors, `gemini-3.5-flash-lite` by default for answers).
+
+- [Overview and architecture](docs/ai-assistant/00-overview.md)
+- [Diagrams](docs/ai-assistant/architecture.md)
+- [Configuration reference](docs/ai-assistant/09-configuration-reference.md)
+- [Testing](docs/ai-assistant/11-testing-and-evaluation.md)
+- [Operations](docs/ai-assistant/12-operations-and-troubleshooting.md)
+
+The pages under `docs/ai-assistant/` are the source of truth for request flow, rate limits, and ingestion. The setup steps below remain the short operational path.
 
 ### Mobile keyboard
 

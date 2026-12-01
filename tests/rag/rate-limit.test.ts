@@ -16,6 +16,7 @@ import {
   DIRECTORY_DAILY_PREFIX,
   DIRECTORY_LIMIT_MESSAGE,
   LLM_ALLOWANCE_MESSAGE,
+  LLM_BACKEND_UNAVAILABLE_MESSAGE,
   LLM_GLOBAL_BUCKET_KEY,
   LLM_GLOBAL_LIMIT_MESSAGE,
   LLM_VISITOR_LIMIT_MESSAGE,
@@ -27,6 +28,7 @@ import {
   llmAllowanceHold,
   policyBucketKeys,
   policyRateLimitHeaders,
+  type RateLimitBackend,
 } from '../../src/lib/rag/rate-limit.ts';
 
 const NOW = new Date('2026-11-30T06:00:00.000Z');
@@ -453,5 +455,68 @@ describe('supabase backend fallback', () => {
       }),
       /consume_dual_rate_limit/,
     );
+  });
+});
+
+// ── consumePolicyRateLimit: backend unavailable ───────────────────────────────
+
+describe('consumePolicyRateLimit: backend unavailable', () => {
+  const throwingBackend: RateLimitBackend = {
+    consumeDual: async () => {
+      throw new Error('connection refused');
+    },
+  };
+
+  it('denies an LLM request and sets reason to backend_unavailable', async () => {
+    const result = await consumePolicyRateLimit({
+      backend: throwingBackend,
+      policy: 'llm',
+      visitorKey: 'test-visitor',
+      config: testConfig(),
+      nowMs: NOW.getTime(),
+    });
+    assert.equal(result.allowed, false);
+    assert.equal(result.reason, 'backend_unavailable');
+    assert.equal(result.failOpen, false);
+    assert.equal(result.message, LLM_BACKEND_UNAVAILABLE_MESSAGE);
+  });
+
+  it('calls onRpcError before denying an LLM request', async () => {
+    const errors: string[] = [];
+    await consumePolicyRateLimit({
+      backend: throwingBackend,
+      policy: 'llm',
+      visitorKey: 'test-visitor',
+      config: testConfig(),
+      nowMs: NOW.getTime(),
+      onRpcError: (m) => errors.push(m),
+    });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0]!, /connection refused/);
+  });
+
+  it('allows a directory request and sets failOpen when backend throws', async () => {
+    const result = await consumePolicyRateLimit({
+      backend: throwingBackend,
+      policy: 'directory',
+      visitorKey: 'test-visitor',
+      config: testConfig(),
+      nowMs: NOW.getTime(),
+    });
+    assert.equal(result.allowed, true);
+    assert.equal(result.failOpen, true);
+    assert.equal(result.reason, null);
+  });
+
+  it('directory backend failure does not leak an LLM unavailable message', async () => {
+    const result = await consumePolicyRateLimit({
+      backend: throwingBackend,
+      policy: 'directory',
+      visitorKey: 'test-visitor',
+      config: testConfig(),
+      nowMs: NOW.getTime(),
+    });
+    assert.equal(result.message, null);
+    assert.notEqual(result.message, LLM_BACKEND_UNAVAILABLE_MESSAGE);
   });
 });

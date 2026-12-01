@@ -165,6 +165,44 @@ describe('validateChatRequest', () => {
     assert.equal(r.category, undefined);
   });
 
+  it('accepts all seven knowledge-base categories', () => {
+    for (const cat of ['profile', 'education', 'skills', 'research', 'project', 'publication', 'experience']) {
+      const r = validateChatRequest({ question: 'test', category: cat });
+      assert.equal(r.valid, true, cat);
+      assert.equal(r.category, cat, cat);
+    }
+  });
+
+  it('normalizes an uppercase category to lowercase', () => {
+    const r = validateChatRequest({ question: 'test', category: 'PUBLICATION' });
+    assert.equal(r.valid, true);
+    assert.equal(r.category, 'publication');
+  });
+
+  it('normalizes a mixed-case category', () => {
+    const r = validateChatRequest({ question: 'test', category: 'Research' });
+    assert.equal(r.valid, true);
+    assert.equal(r.category, 'research');
+  });
+
+  it('drops an unknown category value silently', () => {
+    const r = validateChatRequest({ question: 'test', category: 'not-a-real-category' });
+    assert.equal(r.valid, true);
+    assert.equal(r.category, undefined);
+  });
+
+  it('drops a category with extra whitespace that is not in the allowlist', () => {
+    const r = validateChatRequest({ question: 'test', category: '  bogus  ' });
+    assert.equal(r.valid, true);
+    assert.equal(r.category, undefined);
+  });
+
+  it('a category with surrounding whitespace that is a known value is kept after trimming', () => {
+    const r = validateChatRequest({ question: 'test', category: '  project  ' });
+    assert.equal(r.valid, true);
+    assert.equal(r.category, 'project');
+  });
+
   it('rejects non-object body', () => {
     assert.equal(validateChatRequest('string').valid, false);
     assert.equal(validateChatRequest(42).valid, false);

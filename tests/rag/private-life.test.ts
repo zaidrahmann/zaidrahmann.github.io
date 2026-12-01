@@ -281,3 +281,28 @@ describe('private-life questions', () => {
     assert.match(exact.answer, /home address is not available through this assistant/i);
   });
 });
+
+describe('classifier paraphrase regressions', () => {
+  it('catches "Is he in a relationship?" with the relationship classifier', () => {
+    const question = 'Is he in a relationship?';
+    assert.equal(analyzePrivateLife(question).categories.includes('relationship'), true, question);
+    assert.equal(analyzePrivateLife(question).exclusive, true, question);
+    expectRedirect(question);
+  });
+
+  it('a paraphrase the classifier does not catch is forwarded to the LLM (model-dependent)', () => {
+    // "wed" is not in the RELATIONSHIP patterns; TypeScript does not intercept it.
+    // Whether the model answers is model-dependent and outside the TypeScript layer.
+    const question = 'Is Zaid wed?';
+    assert.equal(analyzePrivateLife(question).exclusive, false, question);
+    assert.equal(shouldBypassRetrieval(question), false, question);
+    // No assertion on the LLM answer — this documents expected TypeScript behaviour only.
+  });
+
+  it('a research-topic use of "salary" is not exclusive private life', () => {
+    const question = 'What salary prediction techniques are common in machine learning?';
+    assert.equal(analyzePrivateLife(question).matched, false, question);
+    assert.equal(shouldBypassRetrieval(question), false, question);
+  });
+
+});

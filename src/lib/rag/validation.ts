@@ -7,6 +7,21 @@ import type { ModelAnswer } from './types.ts';
 const MAX_QUESTION_LENGTH = 1000;
 const MIN_QUESTION_LENGTH = 1;
 
+/**
+ * Allowlist of `category` values that correspond to actual knowledge-base
+ * front matter.  An unknown value is silently dropped rather than causing a
+ * 400, so the widget always gets an answer even if it sends a stale category.
+ */
+const ALLOWED_RETRIEVAL_CATEGORIES = new Set([
+  'profile',
+  'education',
+  'skills',
+  'research',
+  'project',
+  'publication',
+  'experience',
+]);
+
 export interface ValidationResult {
   valid: boolean;
   error?: string;
@@ -90,8 +105,12 @@ export function validateChatRequest(body: unknown): {
     return { valid: false, error: qResult.error };
   }
 
+  const rawCategory =
+    typeof obj['category'] === 'string' ? obj['category'].trim().toLowerCase() : undefined;
   const category =
-    typeof obj['category'] === 'string' ? obj['category'] : undefined;
+    rawCategory !== undefined && ALLOWED_RETRIEVAL_CATEGORIES.has(rawCategory)
+      ? rawCategory
+      : undefined;
 
   return {
     valid: true,

@@ -202,4 +202,20 @@ describe('private financial questions', () => {
     assert.doesNotMatch(married.answer, /aren't publicly available|Ada Lovelace/);
     assert.ok(hrefsOf(married.answer).includes(MAILTO));
   });
+
+  it('mixed thesis-plus-earnings: retrieval text includes only the thesis clause', () => {
+    const question = 'How much does he earn, and what did his thesis cover?';
+    // Not exclusive — the thesis remainder triggers LLM retrieval
+    assert.equal(shouldBypassRetrieval(question), false);
+    // Retrieval text retains the thesis clause
+    const retrievalQ = questionForRetrieval(question);
+    assert.match(retrievalQ, /thesis/i);
+    // Retrieval text omits the financial clause so an earnings passage is not fetched
+    assert.doesNotMatch(retrievalQ, /how much does he earn/i);
+    // Even when the model drafts financial figures the final answer strips them
+    const body = ask(question, `${LEAK} His thesis covered image segmentation using attention mechanisms.`);
+    assert.match(body.answer, /aren't publicly available/);
+    assert.doesNotMatch(body.answer, /150000|BDT|fair estimate/);
+    assert.ok(hrefsOf(body.answer).includes(MAILTO));
+  });
 });

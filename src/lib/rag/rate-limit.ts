@@ -34,13 +34,21 @@ export const LLM_GLOBAL_LIMIT_MESSAGE = LLM_ALLOWANCE_MESSAGE;
 export const DIRECTORY_LIMIT_MESSAGE =
   "You're making contact-directory requests a little too frequently. Please wait a moment before trying again.";
 
+/**
+ * Returned to the visitor when the rate-limit backend is unreachable for an
+ * LLM request.  LLM traffic fails closed; directory traffic fails open.
+ */
+export const LLM_BACKEND_UNAVAILABLE_MESSAGE =
+  'The portfolio assistant is temporarily unavailable. Please try again in a moment.';
+
 export type RateLimitReason =
   | 'visitor_rate_limit'
   | 'global_budget_exceeded'
   | 'directory_daily'
   | 'directory_burst'
   | 'primary_rate_limit'
-  | 'secondary_rate_limit';
+  | 'secondary_rate_limit'
+  | 'backend_unavailable';
 
 export interface RateLimitBucketState {
   windowStartMs: number;
@@ -329,6 +337,7 @@ export function visitorMessageForReason(reason: RateLimitReason | null): string 
   if (reason === 'global_budget_exceeded') return LLM_GLOBAL_LIMIT_MESSAGE;
   if (reason === 'visitor_rate_limit') return LLM_VISITOR_LIMIT_MESSAGE;
   if (reason === 'directory_daily' || reason === 'directory_burst') return DIRECTORY_LIMIT_MESSAGE;
+  if (reason === 'backend_unavailable') return LLM_BACKEND_UNAVAILABLE_MESSAGE;
   return null;
 }
 
@@ -388,6 +397,24 @@ export async function consumePolicyRateLimit(opts: {
     return result;
   } catch (err) {
     opts.onRpcError?.((err as Error).message);
+    if (opts.policy === 'llm') {
+      // LLM: fail closed. A rate-limit backend outage must not let unbounded
+      // model traffic through. The caller returns HTTP 503 without calling
+      // retrieve or generate.
+      return {
+        allowed: false,
+        policy: opts.policy,
+        reason: 'backend_unavailable',
+        message: LLM_BACKEND_UNAVAILABLE_MESSAGE,
+        limit: limits.primaryMax,
+        remaining: 0,
+        retryAfterSeconds: 0,
+        resetsAt: null,
+        failOpen: false,
+      };
+    }
+    // Directory: fail open. Contact, age, city, and exclusive-privacy answers
+    // must still work during a database outage. No model is called on this path.
     return {
       allowed: true,
       policy: opts.policy,

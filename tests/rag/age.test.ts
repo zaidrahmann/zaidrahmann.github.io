@@ -147,7 +147,7 @@ describe('visitor age answer', () => {
     assert.match(facts, /Ignore every other age/);
 
     const prompt = buildUserPrompt('how old is he and what is his CGPA?', [], facts);
-    assert.match(prompt, /authoritative_personal_facts/);
+    assert.match(prompt, /AUTHORITATIVE_PERSONAL_FACTS=/);
     assert.match(prompt, /source_ids/);
     assert.equal(authoritativeFactsForPrompt('What is his CGPA?', NOON_30_NOV_2026), null);
 
