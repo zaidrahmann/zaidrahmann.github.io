@@ -36,7 +36,7 @@ A real PDF was already present. No filename or placeholder PDF was invented.
 | Format | PDF 1.5, 2 pages, last written 19 November 2026 |
 | Contents checked | Zaid Rehman, BSc Computer Science, BRAC University, May 2021–May 2025, CGPA 3.53/4.00 |
 
-Both copies are gitignored (`Zaid_Rehman_CV.pdf` and `public/documents/*.pdf`). A search that respects gitignore finds no PDF.
+The served file, `public/documents/Zaid_Rehman_CV.pdf`, is committed so Vercel builds include it. The repo-root copy stays gitignored.
 
 `src/lib/cv.ts` sets `cvAvailable` with `existsSync` on `public/documents/${site.cvFilename}` when the server starts. The file was already there, so the dev server did not need a restart for availability.
 
@@ -93,7 +93,7 @@ Where the component is used:
 
 Nav “CV” opens the viewer. It no longer scrolls to the on-page `#cv` section. That section remains and still has both actions.
 
-README section “Add or replace the CV” matches this behaviour, including the note that the PDF is gitignored and must be copied into `public/documents/` before a production build.
+README section “Add or replace the CV” matches this behaviour. The served PDF is committed, and a push publishes the replacement.
 
 ---
 
@@ -165,9 +165,9 @@ The site serves one file: `public/documents/Zaid_Rehman_CV.pdf`. Keep that exact
 
 On this machine, save the new PDF over that path, then reload View CV. The viewer reads the file on each request, so the dev server does not need a restart when a file that is already there is replaced. The browser may keep the previous PDF for up to an hour (`Cache-Control: public, max-age=3600`). If the old CV is still on screen, hard-refresh the viewer tab.
 
-The live site does not pick the new file up from this PC. `.gitignore` lists `Zaid_Rehman_CV.pdf` and `public/documents/*.pdf`, so a push never includes the PDF. Vercel builds from git, and the published CV changes only when `public/documents/Zaid_Rehman_CV.pdf` is present in that build.
+Vercel builds from git. `public/documents/Zaid_Rehman_CV.pdf` is tracked, so the published CV is the file in the commit being built. The repo-root PDF stays gitignored and is not served.
 
-To publish an update with the current Vercel setup, remove those two ignore lines, commit `public/documents/Zaid_Rehman_CV.pdf`, and push. The next revision is the same sequence: replace that file, commit, and push again.
+To publish an update, replace `public/documents/Zaid_Rehman_CV.pdf`, commit that file, and push. Commit `6da6a37` shipped the viewer without the PDF, so production stayed on “Email me to request a CV.” Tracking the served file is what turns View CV and Download CV on in the next build.
 
 On Vercel the viewer route cannot read `public/` from the function filesystem. It falls back to fetching `/documents/Zaid_Rehman_CV.pdf` from the deployed static files. Download CV uses that same static file. Both therefore show the PDF that was in `public/documents/` when the build ran.
 

@@ -285,7 +285,7 @@ To change them, replace or add image files in that folder and edit the `portrait
 1. Put the PDF at `public/documents/Zaid_Rehman_CV.pdf`.
 2. Restart the dev server, or run a new production build.
 
-The homepage, navigation, and CV section offer the CV only when that file is present at server start. View CV opens `/cv` in a new tab. That page displays the document inline, so the link itself is not a `.pdf` address. Download CV is a separate action and is the only link that uses the download attribute. The filename is gitignored (`Zaid_Rehman_CV.pdf` and `public/documents/*.pdf`), so the PDF stays on your machine and is not committed. Copy it into `public/documents/` again on any machine that should serve it, including before a production build.
+The homepage, navigation, and CV section offer the CV only when that file is present at server start. View CV opens `/cv` in a new tab. That page displays the document inline, so the link itself is not a `.pdf` address. Download CV is a separate action and is the only link that uses the download attribute. `public/documents/Zaid_Rehman_CV.pdf` is committed, so a push publishes it. Replace that file, commit, and push to update the live CV. A copy at the repo root is a local duplicate and stays out of git.
 
 ## Deploy
 
@@ -293,7 +293,7 @@ The site is published on Vercel at https://zaidrehman.vercel.app. The build comm
 
 `npm run vercel-build` runs `astro build` first, then — on Production deployments only — runs `npm run rag:ingest -- --prune` to synchronize the Markdown knowledge base. Preview deployments build the site but skip ingest. Set the four required environment variables (`GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RATE_LIMIT_SECRET`) under Production in the Vercel project settings. If the Vercel project settings Build Command field is set explicitly it overrides `vercel.json`; clear it or set it to `npm run vercel-build`.
 
-`url` in `src/data/site.ts` is that public address. Place the CV PDF in `public/documents/` before a build if the download should be included. Because the PDF is gitignored, a deploy that builds only from git omits the file unless you copy it in during the build.
+`url` in `src/data/site.ts` is that public address. Vercel builds from git, so the published CV is whatever `public/documents/Zaid_Rehman_CV.pdf` contains in the commit being built.
 
 ## Publication notes
 

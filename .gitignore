@@ -10,9 +10,9 @@ dist/
 # but allow the placeholder example file to be committed
 !.env.example
 
-# curriculum vitae — keep the PDF out of git
+# Local duplicate of the CV. The file the site serves is tracked:
+# public/documents/Zaid_Rehman_CV.pdf
 Zaid_Rehman_CV.pdf
-public/documents/*.pdf
 
 # editor and OS
 .DS_Store
