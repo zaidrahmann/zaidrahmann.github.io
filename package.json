@@ -25,6 +25,7 @@
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.1",
+    "pdfjs-dist": "^5.4.296",
     "tailwindcss": "^4.3.5",
     "unpdf": "^2.2.3"
   },

@@ -130,7 +130,9 @@ Download CV  →  /documents/Zaid_Rehman_CV.pdf
                 download="Zaid_Rehman_CV.pdf"
 ```
 
-`src/pages/cv.astro` is the HTML page. It checks that `public/documents/Zaid_Rehman_CV.pdf` exists. If it does, an iframe fills the window on a `#525659` background and the document title is `Zaid_Rehman_CV.pdf`. If it does not, the response is 404 and the page says “This CV is not available.”
+`src/pages/cv.astro` is the HTML page. It checks that `public/documents/Zaid_Rehman_CV.pdf` exists. If it does not, the response is 404 and the page says “This CV is not available.” The document title is `Zaid_Rehman_CV.pdf`.
+
+On a wide screen with a fine pointer, an iframe fills the window and loads `/cv/Zaid_Rehman_CV.pdf`, so the browser’s own PDF viewer keeps the filename. On a phone, or any viewport narrower than 900px, Chrome’s viewer inside that frame draws the page larger than the screen and clips it to one page. Those screens render both pages with PDF.js, each scaled to the screen width, and the page scrolls from page 1 to page 2.
 
 `src/pages/cv/[file].ts` is an on-demand route (`export const prerender = false`). It accepts only the param `Zaid_Rehman_CV.pdf`. Any other name returns 404 as plain text.
 

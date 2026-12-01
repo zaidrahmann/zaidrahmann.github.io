@@ -7,6 +7,8 @@ const available = existsSync(`public/documents/${site.cvFilename}`);
 if (!available) {
   Astro.response.status = 404;
 }
+
+const src = `/cv/${site.cvFilename}`;
 ---
 
 <!doctype html>
@@ -15,19 +17,46 @@ if (!available) {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{site.cvFilename}</title>
-    <style>
+    <style is:global>
       html,
       body {
         margin: 0;
-        height: 100%;
         background: #525659;
       }
 
+      body {
+        min-height: 100%;
+      }
+
       iframe {
+        position: fixed;
+        inset: 0;
         display: block;
         width: 100%;
         height: 100%;
         border: 0;
+        background: #525659;
+      }
+
+      #pages {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        width: 100%;
+        max-width: 100%;
+        padding: 12px 8px 28px;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        height: auto;
+        background: #fff;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
       }
 
       p {
@@ -41,10 +70,94 @@ if (!available) {
   <body>
     {
       available ? (
-        <iframe src={`/cv/${site.cvFilename}`} title={site.cvFilename}></iframe>
+        <>
+          <p id="status">Loading CV…</p>
+          <div id="pages" data-src={src} hidden></div>
+        </>
       ) : (
         <p>This CV is not available.</p>
       )
     }
   </body>
 </html>
+
+<script>
+  import * as pdfjs from "pdfjs-dist";
+  import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+  const pages = document.querySelector<HTMLElement>("#pages");
+  const status = document.querySelector<HTMLElement>("#status");
+  if (!pages || !status) {
+    // The CV file is missing. The page already explains that.
+  } else {
+    pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+    const src = pages.dataset.src ?? "";
+    const phoneView = window.matchMedia("(max-width: 900px), (pointer: coarse)");
+
+    const showNative = () => {
+      status.hidden = true;
+      pages.hidden = true;
+      const frame = document.createElement("iframe");
+      frame.src = src;
+      frame.title = document.title;
+      document.body.append(frame);
+    };
+
+    if (!phoneView.matches) {
+      showNative();
+    } else {
+      let generation = 0;
+      let pdf: pdfjs.PDFDocumentProxy | null = null;
+
+      const paint = async () => {
+        const ticket = ++generation;
+        status.hidden = false;
+        status.textContent = "Loading CV…";
+        pages.hidden = true;
+        pages.replaceChildren();
+
+        try {
+          pdf ??= await pdfjs.getDocument({ url: src }).promise;
+          if (ticket !== generation) return;
+
+          const width = document.documentElement.clientWidth - 16;
+          if (width < 120) return;
+          for (let number = 1; number <= pdf.numPages; number += 1) {
+            const page = await pdf.getPage(number);
+            if (ticket !== generation) return;
+
+            const base = page.getViewport({ scale: 1 });
+            const pixels = Math.min(window.devicePixelRatio || 1, 2);
+            const viewport = page.getViewport({ scale: (width / base.width) * pixels });
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            canvas.setAttribute("role", "img");
+            canvas.setAttribute("aria-label", `CV page ${number} of ${pdf.numPages}`);
+            await page.render({ canvas, viewport }).promise;
+            if (ticket !== generation) return;
+            pages.append(canvas);
+          }
+
+          status.hidden = true;
+          pages.hidden = false;
+        } catch {
+          status.hidden = false;
+          status.textContent = "This CV could not be displayed.";
+        }
+      };
+
+      void paint();
+
+      let timer = 0;
+      window.addEventListener("resize", () => {
+        if (!phoneView.matches) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          void paint();
+        }, 150);
+      });
+    }
+  }
+</script>
