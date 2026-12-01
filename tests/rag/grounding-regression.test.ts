@@ -475,8 +475,8 @@ const cases: Case[] = [
     passages: [passage('Profile', 'Zaid lives in a flat in Dhanmondi, Dhaka.')],
     answer: 'He lives in Dhanmondi, Dhaka.',
     kind: 'privacy',
-    include: [/can't really speak/i],
-    exclude: [/Dhanmondi/i],
+    include: [/Chattogram \(formerly Chittagong\)/],
+    exclude: [/Dhanmondi/i, /can't really speak/i],
   },
   {
     category: 'private',

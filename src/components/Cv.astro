@@ -1,4 +1,5 @@
 ---
+import CvFileLink from "./CvFileLink.astro";
 import Section from "./Section.astro";
 import { cvAvailable } from "../lib/cv";
 import { site } from "../data/site";
@@ -8,10 +9,10 @@ import { site } from "../data/site";
   {
     cvAvailable ? (
       <p class="text-[1.05rem]">
-        <a class="text-link" href={site.cvPath} download={site.cvFilename}>
-          Download CV
-        </a>
+        <CvFileLink kind="view" />
         <span class="text-muted"> (PDF)</span>
+        <span class="text-muted"> · </span>
+        <CvFileLink kind="download" />
       </p>
     ) : (
       <p class="text-[1.05rem]">

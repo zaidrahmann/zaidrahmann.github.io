@@ -23,6 +23,7 @@ import {
 } from './private-life.ts';
 import { explicitlyRequestsSources, selectVisibleSources } from './citation-policy.ts';
 import { clarificationFor, unspecifiedPersonalAnswer } from './reply-style.ts';
+import { ensurePublicCity, isDirectPublicCityQuestion, tryDirectPublicCity } from './public-location.ts';
 import {
   applyAuthoritativeAge,
   asksForCurrentAge,
@@ -82,6 +83,7 @@ export function shouldBypassRetrieval(question: string): boolean {
   const asked = privacy.matched ? privacy.remainder : question;
   if (!asked.trim()) return true;
   if (isDirectPersonalQuestion(asked)) return true;
+  if (isDirectPublicCityQuestion(asked)) return true;
   return analyzeContact(asked).deterministic;
 }
 
@@ -103,6 +105,15 @@ export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody 
   if (privacy.exclusive) {
     return {
       answer: preface ?? '',
+      sources: [],
+      insufficient_context: false,
+    };
+  }
+
+  const city = tryDirectPublicCity(asked);
+  if (city) {
+    return {
+      answer: joinParts(preface, city),
       sources: [],
       insufficient_context: false,
     };
@@ -155,6 +166,7 @@ export function composeVisitorChat(input: ComposeVisitorInput): VisitorChatBody 
   }
 
   answer = applyAuthoritativeContact(asked, answer);
+  answer = ensurePublicCity(input.question, answer);
   if (preface) answer = joinParts(preface, answer);
 
   const eligible = selectVisibleSources({

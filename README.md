@@ -285,7 +285,7 @@ To change them, replace or add image files in that folder and edit the `portrait
 1. Put the PDF at `public/documents/Zaid_Rehman_CV.pdf`.
 2. Restart the dev server, or run a new production build.
 
-The hero and the CV section link to that file, with the download attribute, only when the file is present at server start. The filename is gitignored (`Zaid_Rehman_CV.pdf` and `public/documents/*.pdf`), so the PDF stays on your machine and is not committed. Copy it into `public/documents/` again on any machine that should serve the download, including before a production build.
+The homepage, navigation, and CV section offer the CV only when that file is present at server start. View CV opens `/cv` in a new tab. That page displays the document inline, so the link itself is not a `.pdf` address. Download CV is a separate action and is the only link that uses the download attribute. The filename is gitignored (`Zaid_Rehman_CV.pdf` and `public/documents/*.pdf`), so the PDF stays on your machine and is not committed. Copy it into `public/documents/` again on any machine that should serve it, including before a production build.
 
 ## Deploy
 

@@ -32,6 +32,7 @@ export const site = {
     "/images/portraits/7th.jpg",
   ],
   cvPath: "/documents/Zaid_Rehman_CV.pdf",
+  cvViewPath: "/cv",
   cvFilename: "Zaid_Rehman_CV.pdf",
   /**
    * Homepage introduction. One short paragraph.
@@ -40,7 +41,7 @@ export const site = {
     "I'm a Computer Science graduate and Research Assistant interested in developing intelligent, efficient, and reliable computing systems. My research interests span medical image analysis, machine learning, distributed systems, and cloud computing.",
   ],
   biography: [
-    "I completed my Bachelor of Science in Computer Science and Engineering at BRAC University in 2025. My undergraduate thesis, supervised by Dr. Jannatun Noor Mukta, focused on gastrointestinal polyp segmentation and led to CAM-PoEm, a research paper published in Array.",
+    "I completed my Bachelor of Science in Computer Science at BRAC University in 2025. My undergraduate thesis, supervised by Dr. Jannatun Noor Mukta, focused on gastrointestinal polyp segmentation and led to CAM-PoEm, a research paper published in Array.",
     "I currently work as a Research Assistant at Chittagong University of Engineering and Technology under the supervision of Prof. Dr. Mohammad Shamsul Arefin. Our project examines skill gaps and career readiness in undergraduate computing education, with a manuscript currently under review.",
     "Alongside my academic work, I am an AI Engineer, developing language-model systems for operational risk. This experience has shaped my interest in efficient and reliable AI systems, particularly the distributed and cloud infrastructure needed to support them at scale.",
   ],

@@ -1,0 +1,23 @@
+---
+import { site } from "../data/site";
+
+interface Props {
+  kind: "view" | "download";
+  linkClass?: string;
+  label?: string;
+}
+
+const { kind, linkClass = "text-link", label } = Astro.props;
+const view = kind === "view";
+---
+
+<a
+  class={linkClass}
+  href={view ? site.cvViewPath : site.cvPath}
+  target={view ? "_blank" : undefined}
+  rel={view ? "noopener noreferrer" : undefined}
+  download={view ? undefined : site.cvFilename}
+>
+  {label ?? (view ? "View CV" : "Download CV")}
+  {view && <span class="sr-only"> (opens in a new tab)</span>}
+</a>

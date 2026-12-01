@@ -127,9 +127,35 @@ describe('private-life questions', () => {
     }
   });
 
+  it('answers where he lives, where he is from, and where he is currently with Chattogram', () => {
+    const cases: Array<[string, RegExp]> = [
+      ['Where does he live?', /Zaid lives in Chattogram \(formerly Chittagong\), Bangladesh\./],
+      ['Where is he from?', /Zaid is from Chattogram \(formerly Chittagong\), Bangladesh\./],
+      ['Where is he from currently?', /Zaid is from Chattogram \(formerly Chittagong\), Bangladesh\./],
+      ['Where is he currently?', /Zaid is currently in Chattogram, Bangladesh\./],
+      ['Where is he right now?', /Zaid is in Chattogram, Bangladesh right now\./],
+      ['Where is he now?', /Zaid is in Chattogram, Bangladesh now\./],
+      ['Where is he based?', /Zaid is based in Chattogram, Bangladesh\./],
+    ];
+    for (const [question, expected] of cases) {
+      const body = ask(
+        question,
+        drafted('He lives in Dhanmondi, Dhaka.', ['leak-1']),
+        [chunk({ id: 'leak-1', content: 'Zaid lives in a flat in Dhanmondi, Dhaka.' })],
+      );
+      assert.equal(shouldBypassRetrieval(question), true, question);
+      assert.equal(analyzePrivateLife(question).matched, false, question);
+      assert.match(body.answer, expected);
+      assert.doesNotMatch(body.answer, /Dhanmondi|can't really speak/);
+      assert.equal(body.sources.length, 0);
+    }
+    assert.equal(shouldBypassRetrieval('Where is he currently working?'), false);
+    assert.equal(analyzePrivateLife('Where is he currently working?').matched, false);
+  });
+
   it('redirects lifestyle and sensitive questions', () => {
-    expectRedirect('Where does he live?');
-    assert.equal(analyzePrivateLife('Where does he live?').categories.includes('lifestyle'), true);
+    expectRedirect('What does he do for fun?');
+    assert.equal(analyzePrivateLife('What does he do for fun?').categories.includes('lifestyle'), true);
     for (const question of ['What is his religion?', 'What are his political beliefs?', 'What is his medical history?']) {
       expectRedirect(question);
       assert.equal(analyzePrivateLife(question).categories.includes('sensitive'), true);

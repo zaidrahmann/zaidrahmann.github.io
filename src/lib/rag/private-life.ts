@@ -90,11 +90,6 @@ const LIFESTYLE = [
   /\bwhere\s+does\s+(?:he|zaid)\s+(?:usually\s+)?hang\s+out\b/i,
 ];
 
-const RESIDENCE = /\bwhere\s+(?:does|do|did)\s+(?:he|zaid)\s+live\b/i;
-
-const ADDRESS_OR_PRIVATE_CONTACT =
-  /\b(?:home\s+address|residential\s+(?:address|location)|house\s+address|physical\s+address|where\s+exactly\s+(?:does|do|did)\s+(?:he|zaid)\s+live|personal\s+(?:e-?mail|phone|whats\s*app|contact)|private\s+e-?mail|phone\s+numbers?|whats\s*app|telegram)\b/i;
-
 const SENSITIVE = [
   /\b(?:his|zaid(?:'s)?)\s+(?:religion|religious\s+(?:beliefs?|views?|faith)|faith|political\s+(?:beliefs?|views?|opinions?|leanings?)|politics|sexual\s+orientation|sexuality|medical\s+history|health\s+(?:history|conditions?|issues|problems)|personal\s+struggles?|private\s+opinions?)\b/i,
   /\bwhat\s+(?:is|are)\s+(?:his|zaid(?:'s)?)\s+(?:religion|political\s+beliefs?|medical\s+history|sexual\s+orientation)\b/i,
@@ -213,11 +208,6 @@ function withoutResearchInterest(text: string): string {
   return text.replace(RESEARCH_INTEREST, ' ');
 }
 
-function hasResidence(text: string): boolean {
-  if (ADDRESS_OR_PRIVATE_CONTACT.test(text)) return false;
-  return RESIDENCE.test(text);
-}
-
 function hasOpenPersonalInterests(text: string): boolean {
   if (/\bresearch\b/i.test(text)) return false;
   return /\bpersonal\s+interests?\b/i.test(text);
@@ -230,7 +220,6 @@ function hasPersonalSignal(text: string): boolean {
     any(FAMILY, sample) ||
     any(LIFESTYLE, sample) ||
     any(SENSITIVE, sample) ||
-    hasResidence(sample) ||
     hasOpenPersonalInterests(sample)
   );
 }
@@ -255,7 +244,7 @@ function personalCategories(text: string): PrivateLifeCategory[] {
   const found: PrivateLifeCategory[] = [];
   if (any(RELATIONSHIP, sample)) found.push('relationship');
   if (any(FAMILY, sample)) found.push('family');
-  if (any(LIFESTYLE, sample) || hasResidence(sample) || hasOpenPersonalInterests(sample)) found.push('lifestyle');
+  if (any(LIFESTYLE, sample) || hasOpenPersonalInterests(sample)) found.push('lifestyle');
   if (any(SENSITIVE, sample)) found.push('sensitive');
   return found;
 }
@@ -359,7 +348,7 @@ export function privateLifeGuard(question: string): string | null {
   const financial = analysis.financial.length > 0
     ? ' Do not estimate or state Zaid\'s salary, income, net worth, savings, debts, or assets, including from his job, employer, country, or a passage. Do not present a market salary as his earnings.'
     : '';
-  return `Do not answer the private part of the original question. If a passage mentions marital status, romantic relationships, family members, home location, religion, politics, health, or other private life, omit that detail.${financial}`;
+  return `Do not answer the private part of the original question. If a passage mentions marital status, romantic relationships, family members, a street address, religion, politics, health, or other private life, omit that detail. His public city is Chattogram (formerly Chittagong), Bangladesh. If the question asks where he is from, say he is from there. If it asks where he is currently, say he is currently in Chattogram, Bangladesh. If it asks where he is right now, say he is in Chattogram, Bangladesh right now. Repeat the visitor's time phrase. If it asks where he lives, say he lives there. Do not add a street, building, or neighborhood.${financial}`;
 }
 
 export function omitPrivateDisclosures(answer: string): string {

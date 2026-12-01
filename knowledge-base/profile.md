@@ -36,6 +36,6 @@ Alongside this research he builds applications around large language models, inc
 
 ## Contact
 
-For research, collaboration, or graduate supervision enquiries, use the public email above. No home address is listed in this portfolio.
+For research, collaboration, or graduate supervision enquiries, use the public email above. Zaid lives in Chattogram (formerly Chittagong), Bangladesh. No street address is listed in this portfolio.
 
 <!-- TODO: home address is not available and should not be invented -->

@@ -224,7 +224,7 @@ const CHANNEL_RULES: { id: ChannelId; pattern: RegExp }[] = [
   {
     id: 'residential_address',
     pattern:
-      /\b(?:home\s+address|residential\s+(?:address|location)|house\s+address|physical\s+address|where\s+(?:exactly\s+)?(?:does|do)\s+(?:he|zaid)\s+live)\b/i,
+      /\b(?:home\s+address|residential\s+(?:address|location)|house\s+address|physical\s+address|where\s+exactly\s+(?:does|do|did)\s+(?:he|zaid)\s+live)\b/i,
   },
   { id: 'office_address', pattern: /\b(?:office|work|institutional|mailing|lab|university)\s+address\b/i },
   { id: 'academic_documents', pattern: /\b(?:transcripts?|certificates?|diplomas?|mark\s*sheets?|grade\s+sheets?)\b/i },

@@ -1,4 +1,6 @@
 ---
+import CvFileLink from "./CvFileLink.astro";
+import { cvAvailable } from "../lib/cv";
 import { nav, site } from "../data/site";
 ---
 
@@ -10,11 +12,15 @@ import { nav, site } from "../data/site";
       </a>
       <nav class="hidden items-center gap-x-5 md:flex" aria-label="Primary">
         {
-          nav.map((item) => (
-            <a class="nav-link" href={item.href}>
-              {item.label}
-            </a>
-          ))
+          nav.map((item) =>
+            item.href === "/#cv" && cvAvailable ? (
+              <CvFileLink kind="view" linkClass="nav-link" label={item.label} />
+            ) : (
+              <a class="nav-link" href={item.href}>
+                {item.label}
+              </a>
+            ),
+          )
         }
       </nav>
       <button
@@ -31,11 +37,15 @@ import { nav, site } from "../data/site";
   <div id="mobile-menu" class="no-print border-t border-line md:hidden" hidden>
     <nav class="wrap flex flex-col gap-3 py-4" aria-label="Mobile">
       {
-        nav.map((item) => (
-          <a class="nav-link" href={item.href}>
-            {item.label}
-          </a>
-        ))
+        nav.map((item) =>
+          item.href === "/#cv" && cvAvailable ? (
+            <CvFileLink kind="view" linkClass="nav-link" label={item.label} />
+          ) : (
+            <a class="nav-link" href={item.href}>
+              {item.label}
+            </a>
+          ),
+        )
       }
     </nav>
   </div>

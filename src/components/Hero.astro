@@ -1,4 +1,5 @@
 ---
+import CvFileLink from "./CvFileLink.astro";
 import { cvAvailable } from "../lib/cv";
 import { profiles, site } from "../data/site";
 
@@ -57,19 +58,24 @@ const familyName = familyParts.join(" ");
             <li>
               <a class="text-link" href={`mailto:${site.email}`}>Email</a>
             </li>
-            <li>
-              {
-                cvAvailable ? (
-                  <a class="text-link" href={site.cvPath} download={site.cvFilename}>
-                    CV
-                  </a>
-                ) : (
+            {
+              cvAvailable ? (
+                <>
+                  <li>
+                    <CvFileLink kind="view" />
+                  </li>
+                  <li>
+                    <CvFileLink kind="download" />
+                  </li>
+                </>
+              ) : (
+                <li>
                   <a class="text-link" href={`mailto:${site.email}`} aria-label="Request CV by email">
                     CV
                   </a>
-                )
-              }
-            </li>
+                </li>
+              )
+            }
           </ul>
         </div>
       </div>
