@@ -250,8 +250,11 @@ const suggestions = [
     z-index: var(--chat-z);
     width: min(30rem, calc(100vw - 2rem));
     height: min(36rem, calc(100dvh - 6.6rem));
+    min-width: 0;
+    min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    /* header | log | allowance | form | disclaimer */
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
     background: var(--color-surface);
     color: var(--color-ink);
     border: 1px solid var(--color-line);
@@ -269,17 +272,6 @@ const suggestions = [
     opacity: 1;
     pointer-events: auto;
     transform: translateY(0);
-  }
-
-  .chat-panel.is-keyboard[aria-hidden="false"] {
-    transform: none;
-    transition: none;
-    max-height: none;
-  }
-
-  .chat-toggle.is-obscured {
-    visibility: hidden;
-    pointer-events: none;
   }
 
   html.chat-page-lock,
@@ -387,6 +379,7 @@ const suggestions = [
     z-index: 1;
     flex: 1;
     min-height: 0;
+    min-width: 0;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -470,7 +463,8 @@ const suggestions = [
     font-size: 0.9rem;
     line-height: 1.65;
     color: var(--color-ink);
-    overflow-wrap: break-word;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .chat-prose p,
@@ -537,6 +531,7 @@ const suggestions = [
   }
 
   .chat-pre {
+    max-width: 100%;
     padding: 0.65rem 0.75rem;
     overflow-x: auto;
     background: var(--color-paper);
@@ -903,22 +898,53 @@ const suggestions = [
     border: 0;
   }
 
-  @media (max-width: 640px) {
+  /* Keep in sync with PHONE_CHAT_QUERY exported from render.ts. */
+  @media (max-width: 640px), (max-height: 520px) and (pointer: coarse) {
     .chat-toggle {
       right: max(0.85rem, env(safe-area-inset-right));
       bottom: max(0.85rem, env(safe-area-inset-bottom));
     }
 
-    .chat-panel {
-      left: 0.5rem;
-      right: 0.5rem;
-      width: auto;
-      bottom: calc(0.85rem + 3.25rem + 0.6rem + env(safe-area-inset-bottom));
-      height: min(34rem, calc(100dvh - 5.4rem));
+    /* Hide the floating launcher while the full-screen panel is open.
+       The header close button is the visible dismiss control instead. */
+    .chat-toggle[aria-expanded="true"] {
+      visibility: hidden;
+      pointer-events: none;
     }
 
+    /* Open panel: fill the available layout viewport.
+       With interactive-widget=resizes-content, Android Chrome shrinks the
+       layout viewport when the keyboard opens so the panel follows naturally.
+       Safe-area insets keep content clear of notches and gesture bars. */
     .chat-panel[aria-hidden="false"] {
+      inset: 0;
+      width: auto;
+      height: auto;
+      max-height: none;
+      border-radius: 0;
       transform: none;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+    }
+
+    /* Keyboard pin: JavaScript has measured the visual viewport and written
+       --chat-vv-top / --chat-vv-height. The panel is clamped to that box so
+       the composer stays above the on-screen keyboard.
+       Safe-area padding is cleared here because the box already matches the
+       visual viewport; re-applying it would double-inset the composer. */
+    .chat-panel.is-keyboard[aria-hidden="false"] {
+      top: var(--chat-vv-top, 0px);
+      right: 0;
+      bottom: auto;
+      left: 0;
+      width: auto;
+      height: var(--chat-vv-height, 100dvh);
+      max-height: none;
+      padding: 0;
+      transform: none;
+      transition: none;
     }
 
     .chat-input {
@@ -927,6 +953,34 @@ const suggestions = [
 
     .chat-message.is-user {
       max-width: 88%;
+    }
+
+    .chat-log {
+      gap: 1rem;
+      padding: 0.8rem 0.8rem 0.95rem;
+    }
+
+    /* Extra padding reduction for very short screens (e.g. landscape + small height). */
+    @media (max-height: 500px) {
+      .chat-header {
+        padding-top: 0.45rem;
+        padding-bottom: 0.4rem;
+      }
+
+      .chat-log {
+        gap: 0.75rem;
+        padding: 0.55rem 0.75rem 0.65rem;
+      }
+
+      .chat-form {
+        padding-top: 0.45rem;
+        padding-bottom: 0.2rem;
+      }
+
+      .chat-disclaimer {
+        padding-top: 0.1rem;
+        padding-bottom: 0.35rem;
+      }
     }
   }
 
@@ -953,7 +1007,7 @@ const suggestions = [
     allowanceView,
     visitorTimeZone,
   } from "./allowance.ts";
-  import { chatPanelBox, mountChatAnswer, shouldPinChatPanel } from "./render.ts";
+  import { chatPanelBox, mountChatAnswer, PHONE_CHAT_QUERY, shouldPinChatPanel } from "./render.ts";
 
   const toggle = document.getElementById("chat-toggle");
   const panel = document.getElementById("chat-panel");
@@ -978,6 +1032,9 @@ const suggestions = [
     const askPlaceholder = input.placeholder || "Ask a question…";
     const pausedPlaceholder = "Available again soon";
     const markIcon = panel.querySelector(".chat-header .chat-mark-icon");
+    // Single MediaQueryList for the phone layout. Matches the CSS @media rule
+    // and PHONE_CHAT_QUERY exported from render.ts.
+    const phoneQuery = window.matchMedia(PHONE_CHAT_QUERY);
     let isOpen = false;
     let isLoading = false;
     let stickToLatest = true;
@@ -1008,13 +1065,14 @@ const suggestions = [
       panel.setAttribute("aria-hidden", "false");
       toggle.setAttribute("aria-expanded", "true");
       toggle.setAttribute("aria-label", "Close portfolio assistant");
+      if (phoneQuery.matches) lockPage();
       visibleBaseline = 0;
       noteBaseline();
       if (!allowanceRestored) {
         allowanceRestored = true;
         void restoreAllowance();
       }
-      if (!input.disabled && window.matchMedia("(min-width: 641px)").matches) {
+      if (!input.disabled && !phoneQuery.matches) {
         input.focus({ preventScroll: true });
       }
       placePanel();
@@ -1051,7 +1109,7 @@ const suggestions = [
     // custom event. If the panel is already open, focus the input instead.
     document.addEventListener("portfolio-assistant:open", () => {
       if (isOpen) {
-        if (!input.disabled && window.matchMedia("(min-width: 641px)").matches) {
+        if (!input.disabled && !phoneQuery.matches) {
           input.focus({ preventScroll: true });
         }
       } else {
@@ -1199,7 +1257,7 @@ const suggestions = [
         resizeInput();
       }
       setBusy(isLoading);
-      if (isOpen && !input.disabled && window.matchMedia("(min-width: 641px)").matches) {
+      if (isOpen && !input.disabled && !phoneQuery.matches) {
         input.focus({ preventScroll: true });
       }
     }
@@ -1479,7 +1537,7 @@ const suggestions = [
         if (!isOpen || input.disabled) return;
         const retry = turn.querySelector(".chat-retry");
         if (retry instanceof HTMLElement) retry.focus({ preventScroll: true });
-        else if (window.matchMedia("(min-width: 641px)").matches) input.focus({ preventScroll: true });
+        else if (!phoneQuery.matches) input.focus({ preventScroll: true });
       }
     }
 
@@ -1496,33 +1554,40 @@ const suggestions = [
       void ask(button.dataset.question || button.textContent || "");
     });
 
+    // Returns the bottom edge of the visual viewport in layout coordinates.
+    // When the keyboard is closed: height + offsetTop ≈ window.innerHeight.
+    // When the keyboard is open: height shrinks; offsetTop may be non-zero (WebKit).
     function visibleSpan() {
       const viewport = window.visualViewport;
       if (!viewport) return window.innerHeight;
       return Math.round(viewport.height + viewport.offsetTop);
     }
 
+    // Capture the current visible height as the closed-keyboard baseline.
+    // Rules:
+    //  - Skip while the composer is armed or focused; the keyboard may already
+    //    be open and we must not shrink the stored baseline.
+    //  - If the span has dropped by KEYBOARD_COVER_THRESHOLD or more since the
+    //    last stored value, keep the stored value. The keyboard is still up
+    //    after the input blurred, and pinning still needs the closed height.
+    //  - Otherwise update, including when the viewport grows back.
     function noteBaseline() {
-      if (document.activeElement === input) return;
+      if (composerArmed || document.activeElement === input) return;
       const span = visibleSpan();
-      if (span > visibleBaseline) visibleBaseline = span;
+      if (visibleBaseline > 0 && visibleBaseline - span >= 72) return;
+      if (span > 0) visibleBaseline = span;
     }
 
+    // Remove the keyboard pin. CSS reverts to inset: 0 (phone) or the popup (desktop).
     function clearKeyboardPin() {
       panel.classList.remove("is-keyboard");
-      toggle.classList.remove("is-obscured");
-      panel.style.top = "";
-      panel.style.bottom = "";
-      panel.style.left = "";
-      panel.style.right = "";
-      panel.style.width = "";
-      panel.style.height = "";
-      panel.style.transform = "";
-      panel.scrollTop = 0;
+      panel.style.removeProperty("--chat-vv-top");
+      panel.style.removeProperty("--chat-vv-height");
     }
 
+    // Lock the page scroll for the whole time the phone chat is open.
+    // The message list stays independently scrollable via overflow-y: auto.
     function lockPage() {
-      if (!window.matchMedia("(max-width: 640px)").matches) return;
       if (document.documentElement.classList.contains("chat-page-lock")) return;
       lockedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
       document.documentElement.classList.add("chat-page-lock");
@@ -1533,9 +1598,12 @@ const suggestions = [
       if (!document.documentElement.classList.contains("chat-page-lock")) return;
       document.documentElement.classList.remove("chat-page-lock");
       document.body.style.top = "";
-      window.scrollTo(0, lockedScrollY);
+      // Use behavior: "instant" so scroll-behavior: smooth on <html> does not
+      // animate the scroll-position restore.
+      window.scrollTo({ top: lockedScrollY, behavior: "instant" });
     }
 
+    // Full reset on panel close: cancels timers, removes keyboard pin, unlocks scroll.
     function resetPanelPlacement() {
       keyboardTimers.forEach((id) => window.clearTimeout(id));
       keyboardTimers = [];
@@ -1545,51 +1613,40 @@ const suggestions = [
       visibleBaseline = 0;
     }
 
-    // Phone Chrome keeps window.innerHeight in step with the visual viewport,
-    // so an innerHeight delta never reports the keyboard. Pin as soon as the
-    // composer is focused (or pointer-armed) so the launcher gap is gone
-    // before the keyboard animation starts. Do not switch this back to
-    // innerHeight.
+    // placePanel() manages the keyboard-pin state only.
+    // Page locking is handled separately by openPanel / closePanel / phoneQuery.change.
+    // Phone Chrome keeps window.innerHeight in step with the visual viewport so
+    // an innerHeight delta never reports the keyboard. Do not switch to innerHeight.
     function placePanel() {
-      const viewport = window.visualViewport;
-      const narrow = window.matchMedia("(max-width: 640px)").matches;
+      const narrow = phoneQuery.matches;
       if (!narrow || !isOpen) {
-        resetPanelPlacement();
+        clearKeyboardPin();
         return;
       }
 
       noteBaseline();
-      const focused = composerArmed || document.activeElement === input;
-      if (focused) lockPage();
-
+      const viewport = window.visualViewport;
       const viewportHeight = Math.round(viewport?.height ?? window.innerHeight);
       const offsetTop = Math.round(viewport?.offsetTop ?? 0);
-      if (!shouldPinChatPanel({
-        narrow,
-        open: isOpen,
-        baseline: visibleBaseline,
-        viewportHeight,
-        offsetTop,
-        focused,
-      })) {
+
+      if (!shouldPinChatPanel({ narrow, open: isOpen, baseline: visibleBaseline, viewportHeight, offsetTop })) {
         clearKeyboardPin();
-        if (!focused) unlockPage();
         return;
       }
 
-      lockPage();
-
       const box = chatPanelBox(offsetTop, viewportHeight);
-      panel.classList.add("is-keyboard");
-      toggle.classList.add("is-obscured");
-      panel.style.transform = "none";
-      panel.style.top = `${box.top}px`;
-      panel.style.bottom = "auto";
-      panel.style.left = "8px";
-      panel.style.right = "8px";
-      panel.style.width = "auto";
-      panel.style.height = `${box.height}px`;
-      panel.scrollTop = 0;
+      const nextTop = `${box.top}px`;
+      const nextHeight = `${box.height}px`;
+      // Only write styles when the box actually changes to avoid layout thrash.
+      if (
+        !panel.classList.contains("is-keyboard") ||
+        panel.style.getPropertyValue("--chat-vv-top") !== nextTop ||
+        panel.style.getPropertyValue("--chat-vv-height") !== nextHeight
+      ) {
+        panel.classList.add("is-keyboard");
+        panel.style.setProperty("--chat-vv-top", nextTop);
+        panel.style.setProperty("--chat-vv-height", nextHeight);
+      }
     }
 
     function trackKeyboard(delays) {
@@ -1597,14 +1654,18 @@ const suggestions = [
       keyboardTimers = delays.map((delay) => window.setTimeout(placePanel, delay));
     }
 
-    function armComposer() {
+    // Capture the last pre-keyboard baseline on pointerdown/touchstart, then
+    // mark the composer as armed so noteBaseline() stops updating.
+    input.addEventListener("pointerdown", () => {
       noteBaseline();
       composerArmed = true;
-      placePanel();
-    }
-
-    input.addEventListener("pointerdown", armComposer, { passive: true });
-    input.addEventListener("touchstart", armComposer, { passive: true });
+    }, { passive: true });
+    input.addEventListener("touchstart", () => {
+      noteBaseline();
+      composerArmed = true;
+    }, { passive: true });
+    // Retry placePanel() so a late visualViewport resize event is caught.
+    // The retries call the same function and do not pin by themselves.
     input.addEventListener("focus", () => {
       composerArmed = true;
       trackKeyboard([0, 50, 150, 300, 600]);
@@ -1613,9 +1674,6 @@ const suggestions = [
       composerArmed = false;
       trackKeyboard([150, 450]);
     });
-    panel.addEventListener("scroll", () => {
-      if (panel.classList.contains("is-keyboard") && panel.scrollTop !== 0) panel.scrollTop = 0;
-    });
 
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", placePanel);
@@ -1623,11 +1681,33 @@ const suggestions = [
     }
     window.addEventListener("resize", placePanel);
     window.addEventListener("orientationchange", () => {
+      // A portrait baseline must not survive as the landscape baseline (and
+      // vice versa), or the shorter dimension would be treated as a keyboard.
+      // Reset and re-sample after the viewport settles (~350ms).
       visibleBaseline = 0;
       window.setTimeout(() => {
-        noteBaseline();
+        // If the composer is still active, leave baseline at 0 so inset: 0
+        // covers Android while we wait for a clean closed sample.
+        // offsetTop ≥ 72 can still trigger a pin independently.
+        if (!composerArmed && document.activeElement !== input) noteBaseline();
         placePanel();
       }, 350);
+    });
+
+    // When the viewport enters or leaves the phone layout (e.g. tablet rotation,
+    // or a device that changes pointer type), sync lock state and keyboard pin.
+    phoneQuery.addEventListener("change", () => {
+      if (!isOpen) return;
+      if (phoneQuery.matches) {
+        lockPage();
+        visibleBaseline = 0;
+        noteBaseline();
+      } else {
+        clearKeyboardPin();
+        unlockPage();
+        visibleBaseline = 0;
+      }
+      placePanel();
     });
 
     document.addEventListener("visibilitychange", () => {

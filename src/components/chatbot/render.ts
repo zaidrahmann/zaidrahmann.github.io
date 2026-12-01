@@ -433,35 +433,63 @@ function isBlockBoundary(trimmed: string): boolean {
 }
 
 /**
- * Phone Chrome keeps window.innerHeight in step with the visual viewport, so
- * innerHeight - visualViewport.height stays near zero and never reports the
- * keyboard. Pin as soon as the composer is focused on a phone. That covers
- * the launcher gap before the keyboard animation finishes. A stored closed
- * height is only a fallback for pans that happen without focus.
- * Never switch this back to an innerHeight delta.
+ * Phone layout media query. Keep in sync with the @media rule in ChatWidget.astro.
+ *
+ * Portrait phones (320-430px wide) match the width clause.
+ * Landscape phones (usually ≤ 520px tall, touch screen) match the height clause.
+ * A short desktop window with a mouse never matches because `pointer: coarse` is false.
  */
+export const PHONE_CHAT_QUERY =
+  "(max-width: 640px), (max-height: 520px) and (pointer: coarse)";
+
+/**
+ * Minimum pixels of visual-viewport coverage (or pan) that count as a keyboard.
+ *
+ * Browser chrome (address bar collapse, URL bar resize) typically moves the
+ * visual viewport by fewer than this many pixels. A phone keyboard covers far
+ * more of the screen, including in landscape mode. Using the same threshold for
+ * visualViewport.offsetTop separates scroll jitter from a real WebKit pan that
+ * shifts the visible area up without resizing it.
+ *
+ * Focusing the composer alone does not trigger pinning. The panel already fills
+ * the layout viewport. Writing an explicit height before the keyboard has
+ * finished resizing that viewport would leave the composer underneath it.
+ *
+ * Phone Chrome with interactive-widget=resizes-content keeps window.innerHeight
+ * in step with the visual viewport, so an innerHeight delta never reports the
+ * keyboard. Compare against the closed height stored before the keyboard opened.
+ * Never switch back to an innerHeight delta.
+ */
+export const KEYBOARD_COVER_THRESHOLD = 72;
+
 export function shouldPinChatPanel(state: {
   narrow: boolean;
   open: boolean;
   baseline: number;
   viewportHeight: number;
   offsetTop: number;
-  focused: boolean;
+  /** Kept for callers; does not affect the pin decision. */
+  focused?: boolean;
 }): boolean {
   if (!state.narrow || !state.open) return false;
-  if (state.focused) return true;
+  // A pan of at least KEYBOARD_COVER_THRESHOLD means the visible area is
+  // offset upward — treat that as a keyboard regardless of stored baseline.
+  if (state.offsetTop >= KEYBOARD_COVER_THRESHOLD) return true;
   if (state.baseline <= 0) return false;
   const covered = state.baseline - state.viewportHeight - state.offsetTop;
-  return covered >= 72;
+  return covered >= KEYBOARD_COVER_THRESHOLD;
 }
 
 export function chatPanelBox(
   offsetTop: number,
   viewportHeight: number,
-  margin = 8,
+  margin = 0,
 ): { top: number; height: number } {
+  const visible = Math.max(0, Math.round(viewportHeight));
+  // Clamp margin so height never goes negative and never exceeds viewportHeight.
+  const inset = Math.min(Math.max(0, Math.round(margin)), Math.floor(visible / 2));
   return {
-    top: Math.max(0, Math.round(offsetTop) + margin),
-    height: Math.max(220, Math.round(viewportHeight) - margin * 2),
+    top: Math.max(0, Math.round(offsetTop)) + inset,
+    height: visible - inset * 2,
   };
 }
