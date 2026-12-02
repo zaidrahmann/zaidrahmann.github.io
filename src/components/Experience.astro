@@ -20,7 +20,7 @@ import { experience } from "../data/experience";
               <p class="mt-1 text-[0.98rem] text-muted">
                 {item.organizationHref ? (
                   <a
-                    class="text-link"
+                    class="text-link-plain"
                     href={item.organizationHref}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -33,7 +33,22 @@ import { experience } from "../data/experience";
                 <span aria-hidden="true"> · </span>
                 {item.location}
               </p>
-              <p class="mt-3 max-w-[38rem] leading-relaxed">{item.summary}</p>
+              <p class="mt-3 max-w-[38rem] leading-relaxed">
+                {item.summary.map((part) =>
+                  part.href ? (
+                    <a
+                      class={part.person ? "name-link" : "text-link-plain"}
+                      href={part.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {part.text}
+                    </a>
+                  ) : (
+                    part.text
+                  ),
+                )}
+              </p>
             </div>
           </div>
         </article>

@@ -26,6 +26,8 @@ href: https://cuet.ac.bd/
 
 **Supervisor:** Professor Dr. Mohammad Shamsul Arefin
 
+**Supervisor URL:** https://cuet.ac.bd/profile/faculty-member/prof-dr-mohammad-shamsul-arefin
+
 ## Role and Responsibilities
 
 Zaid works with Professor Dr. Mohammad Shamsul Arefin on a skill-gap framework. The evidence is a survey of more than 900 responses from students, faculty, and industry professionals, covering competencies, employability, and career preferences. His work includes data collection, preprocessing, statistical analysis, clustering, association rule mining, and analytical reporting.

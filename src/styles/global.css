@@ -122,6 +122,15 @@
     text-decoration-color: var(--color-accent-deep);
   }
 
+  .text-link-plain {
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+
+  .text-link-plain:hover {
+    color: var(--color-accent-deep);
+  }
+
   .name-link {
     color: var(--color-accent);
     font-weight: 700;

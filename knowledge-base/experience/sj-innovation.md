@@ -22,9 +22,13 @@ href: https://sjinnovation.com/
 
 **Kind:** Industry
 
+**Product:** CollabAI
+
+**Product URL:** https://collabai.software/
+
 ## Role and Responsibilities
 
-Zaid contributed to CollabAI, an AI-backed system for enterprise risk management. The work included LLM API integration, context compression, model routing, caching, and workflow automation with n8n, webhooks, and REST APIs. It lowered LLM API expenditure by about 20–35%, and some automated workflows ran up to 60% faster.
+Zaid contributed to CollabAI (https://collabai.software/), an AI-backed system for enterprise risk management. The work included LLM API integration, context compression, model routing, caching, and workflow automation with n8n, webhooks, and REST APIs. It lowered LLM API expenditure by about 20–35%, and some automated workflows ran up to 60% faster.
 
 ## Keywords
 

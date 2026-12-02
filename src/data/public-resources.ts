@@ -134,6 +134,20 @@ for (const role of experience) {
     },
     documentKey,
   );
+  for (const part of role.summary) {
+    if (!part.href || part.href === role.organizationHref) continue;
+    addHttps(
+      {
+        id: `experience:${documentKey}:${part.href}`,
+        title: part.text,
+        url: part.href,
+        type: part.person ? 'institutional_profile' : 'external_reference',
+        description: `${part.text}, linked from the ${role.role} role at ${role.organization}.`,
+        relatedTo: role.organization,
+      },
+      documentKey,
+    );
+  }
 }
 
 if (education.schoolHref) {
