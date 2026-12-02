@@ -10,10 +10,10 @@ export interface ExperienceItem {
 
 export const experience: ExperienceItem[] = [
   {
-    role: "Junior AI Engineer",
+    role: "AI Engineer",
     organization: "Sysonex",
     organizationHref: "https://sysonex.com/",
-    location: "Dhaka, Bangladesh",
+    location: "Ontario, Canada (Remote)",
     dates: "July 2026 – Present",
     kind: "Industry",
     summary:

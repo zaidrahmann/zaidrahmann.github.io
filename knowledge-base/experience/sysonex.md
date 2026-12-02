@@ -1,6 +1,6 @@
 ---
 document_key: experience/sysonex.md
-title: Junior AI Engineer at Sysonex
+title: AI Engineer at Sysonex
 category: experience
 canonical_source: src/data/experience.ts
 record_id: sysonex
@@ -8,7 +8,7 @@ evidence_class: published
 href: https://sysonex.com/
 ---
 
-# Junior AI Engineer at Sysonex
+# AI Engineer at Sysonex
 
 **Evidence class:** published (current role, as stated on the portfolio)
 
@@ -16,7 +16,7 @@ href: https://sysonex.com/
 
 **Organization URL:** https://sysonex.com/
 
-**Location:** Dhaka, Bangladesh
+**Location:** Ontario, Canada (Remote)
 
 **Dates:** July 2026 – Present
 
