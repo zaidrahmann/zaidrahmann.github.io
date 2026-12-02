@@ -5,7 +5,7 @@ category: publication
 canonical_source: src/data/publications.ts
 record_id: spark-nids
 evidence_class: published
-href: https://beei.org/index.php/EEI/article/view/13925
+href: https://doi.org/10.11591/eei.v15i6.13925
 ---
 
 # Optimized random forest framework for big data-driven network intrusion detection with SparkML
@@ -18,9 +18,7 @@ href: https://beei.org/index.php/EEI/article/view/13925
 
 **Year:** 2026
 
-**Article:** https://beei.org/index.php/EEI/article/view/13925
-
-<!-- TODO: Volume and DOI for this article were not on the journal record at the time the portfolio was last updated. -->
+**DOI:** https://doi.org/10.11591/eei.v15i6.13925
 
 ## Summary
 

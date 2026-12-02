@@ -2,9 +2,9 @@
  * Tiered chat rate limits.
  *
  * Deterministic directory answers (email, LinkedIn, Scholar, age, exclusive
- * private-life redirects) use their own visitor daily and burst counters.
- * RAG/LLM answers use the existing per-visitor and global daily counters.
- * The two policies never share a bucket.
+ * private-life redirects) and the five predefined suggestion prompts use their
+ * own visitor daily and burst counters. RAG/LLM answers use the existing
+ * per-visitor and global daily counters. The two policies never share a bucket.
  *
  * Counters record accepted requests: a slot is taken when the request is
  * admitted, before retrieval or generation. A later model failure still

@@ -324,6 +324,29 @@ describe('contact lookups', () => {
       assert.ok(foundLinks.includes(href), href);
     }
     assert.doesNotMatch(details, /Phone:|WhatsApp:|Telegram:|ResearchGate:/);
+    assert.match(details, /\*\*Email:\*\*/);
+    assert.match(details, /best way to reach him/);
+
+    const brief = answer('give me his contact');
+    assert.equal(analyzeContact('give me his contact').deterministic, true);
+    assert.equal(analyzeContact('give me his contact').directory, 'full');
+    assert.match(brief, /^- \*\*Email:\*\*/m);
+    assert.equal(analyzeContact('What is his contact number?').directory, 'none');
+
+    const word = answer('contact');
+    assert.equal(analyzeContact('contact').deterministic, true);
+    assert.equal(analyzeContact('contacts').directory, 'full');
+    assert.match(word, /^- \*\*Email:\*\*/m);
+    assert.match(word, /^- \*\*ORCID:\*\*/m);
+    assert.doesNotMatch(word, /https:\/\/[^\s]+ -/);
+
+    const info = answer('info');
+    assert.equal(analyzeContact('info').deterministic, true);
+    assert.equal(analyzeContact('information').directory, 'full');
+    assert.equal(analyzeContact('his info').directory, 'full');
+    assert.match(info, /^- \*\*Email:\*\*/m);
+    assert.match(info, /^- \*\*ORCID:\*\*/m);
+    assert.equal(analyzeContact('more info about his thesis').directory, 'none');
 
     const social = answer('Give me his social media links.');
     const socialLinks = hrefsOf(social);

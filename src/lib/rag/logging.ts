@@ -22,7 +22,7 @@ export interface RequestLog {
   chunkCount?: number;
   errorCategory?: string;
   rateLimitEvent?: string;
-  requestCategory?: 'directory' | 'llm';
+  requestCategory?: 'directory' | 'llm' | 'predefined';
   rateLimitPolicy?: 'directory' | 'llm';
   retrievalInvoked?: boolean;
   generationInvoked?: boolean;

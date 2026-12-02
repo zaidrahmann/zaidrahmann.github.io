@@ -3,8 +3,8 @@
  * SelectedPublications.astro
  *
  * Shows three highlighted publications on the homepage. Each entry renders
- * only the bibliographic line — title, authors, venue, year — with no
- * summaries or metric strings. A "All publications" link leads to /publications.
+ * the bibliographic line — title, authors, venue, year — and a short link
+ * to the paper. A "All publications" link leads to /publications.
  */
 import Section from "./Section.astro";
 import { selectedPublications } from "../data/publications";
@@ -67,6 +67,19 @@ const statusLabel: Record<string, string> = {
                 </p>
                 <p class="mt-1 text-[0.9rem] leading-relaxed text-muted">
                   <em class="not-italic sm:italic">{venue}</em>
+                  {paper.href && paper.hrefLabel && (
+                    <>
+                      <span aria-hidden="true"> · </span>
+                      <a
+                        class="text-link not-italic"
+                        href={paper.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {paper.hrefLabel}
+                      </a>
+                    </>
+                  )}
                 </p>
               </div>
             </article>

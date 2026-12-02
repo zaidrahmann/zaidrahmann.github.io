@@ -390,12 +390,28 @@ function detectChannels(question: string): ChannelId[] {
 }
 
 function directoryMode(question: string): DirectoryMode {
+  const phrase = normalizeLookupPhrase(question);
+  if (
+    phrase === 'contact' ||
+    phrase === 'contacts' ||
+    phrase === 'contact info' ||
+    phrase === 'contact information' ||
+    phrase === 'contact details' ||
+    phrase === 'his contact' ||
+    phrase === 'his contacts' ||
+    phrase === 'info' ||
+    phrase === 'information' ||
+    phrase === 'his info' ||
+    phrase === 'his information'
+  ) {
+    return 'full';
+  }
   if (/\bsocial\s+media\b/i.test(question)) return 'social';
   if (/\bprofessional\s+profiles?\b|\b(?:all|every)\s+(?:of\s+)?(?:his|zaid(?:'s)?\s+)?profiles?\b/i.test(question)) {
     return 'profiles';
   }
   if (
-    /\b(?:all\s+(?:of\s+)?(?:his|zaid(?:'s)?\s+)?contact\s+details|contact\s+details|all\s+(?:his\s+)?contacts?|where\s+(?:can|do)\s+i\s+find\s+him\s+online|find\s+him\s+online|how\s+(?:can|do|should)\s+i\s+(?:contact|reach)|best\s+way\s+to\s+(?:reach|contact)|get\s+in\s+touch|ways\s+to\s+(?:reach|contact))\b/i.test(
+    /\b(?:all\s+(?:of\s+)?(?:his|zaid(?:'s)?\s+)?contact\s+details|contact\s+(?:details|info|information)|all\s+(?:his\s+)?contacts?|(?:his|zaid(?:'s)?|your)\s+contacts?(?!\s+numbers?\b)|where\s+(?:can|do)\s+i\s+find\s+him\s+online|find\s+him\s+online|how\s+(?:can|do|should)\s+i\s+(?:contact|reach)|best\s+way\s+to\s+(?:reach|contact)|get\s+in\s+touch|ways\s+to\s+(?:reach|contact))\b/i.test(
       question,
     )
   ) {
@@ -594,12 +610,12 @@ function bulletList(items: string[]): string {
   return items.map((item) => `- ${item}`).join('\n');
 }
 
-/** Turns the first-person contact note on the public site into the assistant's voice. */
-function heWelcomes(note: string | undefined): string | null {
-  if (!note) return null;
-  const trimmed = note.trim().replace(/\.$/, '');
-  if (!/^I welcome\b/.test(trimmed)) return null;
-  return `${trimmed.replace(/^I welcome/, 'He welcomes')}.`;
+function labeledLink(catalog: ContactCatalog, id: ChannelId): string | null {
+  const entry = channel(catalog, id);
+  if (!isDisclosedLink(entry)) return null;
+  const link = linkItem(catalog, id);
+  if (!link) return null;
+  return `**${entry.label}:** ${link}`;
 }
 
 function phoneSentence(catalog: ContactCatalog): string {
@@ -718,16 +734,16 @@ function directoryBlock(catalog: ContactCatalog, mode: Exclude<DirectoryMode, 'n
     if (items.length === 0) return unavailableProfile('professional', catalog);
     return `Here are his professional profiles:\n\n${bulletList(items)}`;
   }
-  const email = emailLink(catalog);
-  const welcome = heWelcomes(channel(catalog, 'email')?.description);
-  const lead = email
-    ? `${welcome ? `${welcome} ` : ''}You can reach him at ${email}.`
-    : reachClause(catalog, '', 'A public email address is not listed. You can use the {page} of his portfolio.');
-  const items = ['website', 'linkedin', 'github', 'google_scholar', 'orcid']
-    .map((id) => linkItem(catalog, id as ChannelId))
+  const items = (['email', 'website', 'linkedin', 'github', 'google_scholar', 'orcid'] as const)
+    .map((id) => labeledLink(catalog, id))
     .filter((item): item is string => Boolean(item));
-  if (items.length === 0) return lead;
-  return `${lead}\n\nHis public profiles:\n\n${bulletList(items)}`;
+  if (items.length === 0) {
+    return reachClause(catalog, '', 'A public email address is not listed. You can use the {page} of his portfolio.');
+  }
+  const close = items.some((item) => item.startsWith('**Email:**'))
+    ? '\n\nFor research or professional inquiries, the email above is the best way to reach him.'
+    : '';
+  return `Here are Zaid's public contact details:\n\n${bulletList(items)}${close}`;
 }
 
 function formatPaper(paper: Publication): string {

@@ -65,8 +65,8 @@ export const publications: Publication[] = [
     status: "accepted",
     summary:
       "A SparkML pipeline for network intrusion detection that compares several classifiers on a large flow collection and tunes a random-forest threshold toward high attack recall.",
-    href: "https://beei.org/index.php/EEI/article/view/13925",
-    hrefLabel: "Article",
+    href: "https://doi.org/10.11591/eei.v15i6.13925",
+    hrefLabel: "DOI",
   },
   {
     id: "burn-depth",

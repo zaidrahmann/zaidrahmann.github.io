@@ -185,6 +185,11 @@ export interface ChatResponse {
   sources: VisitorResource[];
   insufficient_context: boolean;
   request_id: string;
+  /**
+   * Set when the answer was chosen from the predefined registry.
+   * The widget stores it so the next reply can avoid a repeat. It is not shown.
+   */
+  variant_id?: string;
 }
 
 // ── Model JSON output ──────────────────────────────────────────────────────────

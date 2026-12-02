@@ -63,9 +63,17 @@ export const news: NewsItem[] = [
   {
     date: "Jun 2026",
     parts: [
+      { text: "Started as a research assistant at " },
       {
-        text: "Started as a research assistant at Chittagong University of Engineering and Technology, with Professor Dr. Mohammad Shamsul Arefin.",
+        text: "Chittagong University of Engineering and Technology",
+        href: "https://cuet.ac.bd/",
       },
+      { text: ", with " },
+      {
+        text: "Professor Dr. Mohammad Shamsul Arefin",
+        href: "https://cuet.ac.bd/profile/faculty-member/prof-dr-mohammad-shamsul-arefin",
+      },
+      { text: "." },
     ],
   },
   {

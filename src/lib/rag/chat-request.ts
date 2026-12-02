@@ -1,10 +1,11 @@
 /**
  * POST /api/chat request lifecycle.
  *
- * Order: validate → classify (existing shouldBypassRetrieval) → consume the
- * matching rate-limit policy → either return a directory answer or run RAG.
- * Directory answers never construct a Gemini client and never call retrieve
- * or generate.
+ * Order: validate → predefined exact match → classify (existing
+ * shouldBypassRetrieval) → consume the matching rate-limit policy → return a
+ * predefined or directory answer, or run RAG.
+ * Predefined and directory answers never construct a Gemini client and never
+ * call retrieve or generate. Predefined prompts use the directory rate limit.
  */
 
 import type { GoogleGenAI } from '@google/genai';
@@ -16,6 +17,7 @@ import { contactFactsForPrompt } from './contact-intent.ts';
 import { authoritativeFactsForPrompt } from './personal-facts.ts';
 import { privateLifeGuard, questionForRetrieval } from './private-life.ts';
 import { composeVisitorChat } from './visitor-response.ts';
+import { predefinedSources, resolvePredefinedIntent, selectPredefinedVariant } from './predefined.ts';
 import { validateChatRequest } from './validation.ts';
 import { logError, logRequest, type RequestLog } from './logging.ts';
 import type { RagConfig } from './config.ts';
@@ -81,6 +83,8 @@ export interface HandleChatRequestInput {
   createGeminiFn?: (apiKey: string) => GoogleGenAI;
   logRequestFn?: (entry: RequestLog) => void;
   logErrorFn?: (requestId: string, category: string, message: string) => void;
+  /** Injectable source of randomness for predefined variant selection. */
+  random?: () => number;
 }
 
 function jsonChat(body: ChatResponse, extraHeaders: Record<string, string> = {}): Response {
@@ -151,7 +155,9 @@ async function runChat(
     return chatErrorResponse(503, 'The assistant could not start. Please try again later.', requestId);
   }
 
-  const policy = classifyChatRateLimitPolicy(question);
+  const predefined = resolvePredefinedIntent(question, validation.intent);
+  const policy = predefined ? 'directory' : classifyChatRateLimitPolicy(question);
+  const requestCategory: RequestLog['requestCategory'] = predefined ? 'predefined' : policy;
   const visitorKey = getVisitorKey(input.request, config.rateLimitSecret);
   const backend = input.rateLimitBackend ?? createSupabaseRateLimitBackend(supabase);
   const now = input.now ?? new Date();
@@ -173,7 +179,7 @@ async function runChat(
       // Return 503 without calling retrieve or generate.
       writeLog({
         requestId,
-        requestCategory: policy,
+        requestCategory,
         rateLimitPolicy: policy,
         rateLimitEvent: 'backend_unavailable',
         retrievalInvoked: false,
@@ -191,7 +197,7 @@ async function runChat(
     // Quota denial: visitor or global allowance exhausted.
     writeLog({
       requestId,
-      requestCategory: policy,
+      requestCategory,
       rateLimitPolicy: policy,
       rateLimitEvent: rateLimit.reason ?? 'rate_limited',
       retrievalInvoked: false,
@@ -210,6 +216,34 @@ async function runChat(
   }
 
   const rateHeaders = policyRateLimitHeaders(rateLimit);
+
+  if (predefined) {
+    const variant = selectPredefinedVariant(predefined, validation.seen, input.random);
+    writeLog({
+      requestId,
+      requestCategory: 'predefined',
+      rateLimitPolicy: 'directory',
+      rateLimitEvent: rateLimit.failOpen ? 'rpc_error_fail_open' : undefined,
+      durationMs: Date.now() - startMs,
+      retrievalDurationMs: 0,
+      generationDurationMs: 0,
+      chunkCount: 0,
+      retrievalInvoked: false,
+      generationInvoked: false,
+      modelInvoked: false,
+      modelProvider: 'none',
+      abstained: false,
+      httpStatus: 200,
+    });
+    const response: ChatResponse = {
+      answer: variant.text,
+      sources: predefinedSources(predefined),
+      insufficient_context: false,
+      request_id: requestId,
+      variant_id: variant.id,
+    };
+    return jsonChat(response, rateHeaders);
+  }
 
   if (policy === 'directory') {
     const direct = composeVisitorChat({ question, now });

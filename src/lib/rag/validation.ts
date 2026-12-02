@@ -85,6 +85,30 @@ export function validateModelAnswer(raw: unknown): ModelAnswer {
   };
 }
 
+const INTENT_ID = /^[a-z0-9-]{1,40}$/;
+const SEEN_LIMIT = 8;
+
+function optionalIntent(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!INTENT_ID.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+/** Malformed history is dropped. A bad client still receives a normal answer. */
+function optionalSeen(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen: string[] = [];
+  for (const item of value) {
+    if (seen.length >= SEEN_LIMIT) break;
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!INTENT_ID.test(trimmed) || seen.includes(trimmed)) continue;
+    seen.push(trimmed);
+  }
+  return seen;
+}
+
 /**
  * Validate the POST /api/chat request body.
  */
@@ -92,6 +116,8 @@ export function validateChatRequest(body: unknown): {
   valid: boolean;
   question?: string;
   category?: string;
+  intent?: string;
+  seen?: string[];
   error?: string;
 } {
   if (typeof body !== 'object' || body === null) {
@@ -116,5 +142,7 @@ export function validateChatRequest(body: unknown): {
     valid: true,
     question: normalizeQuestion(obj['question'] as string),
     category,
+    intent: optionalIntent(obj['intent']),
+    seen: optionalSeen(obj['seen']),
   };
 }

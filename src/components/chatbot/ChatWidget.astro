@@ -3,7 +3,8 @@
  * ChatWidget.astro — Floating research assistant.
  *
  * Security:
- * - No imports from src/lib/supabase or src/lib/rag runtime modules.
+ * - No imports from src/lib/supabase, and no RAG modules that read API keys.
+ * - The client script imports only the predefined-answer selector, which holds no credentials.
  * - Talks to /api/chat via fetch. Credentials never reach this file.
  * - Answers are mounted from a fixed Markdown node set. No innerHTML.
  * - Source and inline links are created only for http(s) destinations.
@@ -11,15 +12,13 @@
  * The stylesheet is global on purpose. Conversation nodes are created in
  * the client script, so scoped Astro selectors would not reach them.
  */
+import { predefinedIntents } from "../../data/predefined-answers";
 import { site } from "../../data/site";
 
-const suggestions = [
-  "Tell me about Zaid's research.",
-  "Explain the CAM-PoEm paper.",
-  "What experience does he have with LLM systems?",
-  "What are his current research interests?",
-  "Tell me about his cloud computing research.",
-];
+const suggestions = predefinedIntents.map((intent) => ({
+  id: intent.id,
+  question: intent.question,
+}));
 ---
 
 <button
@@ -148,9 +147,14 @@ const suggestions = [
         <p id="chat-suggest-label" class="chat-suggest-label">Try asking</p>
         <div class="chat-suggest-list" role="group" aria-labelledby="chat-suggest-label">
           {
-            suggestions.map((question) => (
-              <button type="button" class="chat-suggestion" data-question={question}>
-                {question}
+            suggestions.map((item) => (
+              <button
+                type="button"
+                class="chat-suggestion"
+                data-intent={item.id}
+                data-question={item.question}
+              >
+                {item.question}
               </button>
             ))
           }
@@ -503,6 +507,10 @@ const suggestions = [
 
   .chat-prose .chat-list {
     padding-left: 1.2rem;
+  }
+
+  .chat-prose > p + .chat-list {
+    margin-top: 0.4rem;
   }
 
   .chat-prose ul.chat-list {
@@ -1007,7 +1015,36 @@ const suggestions = [
     allowanceView,
     visitorTimeZone,
   } from "./allowance.ts";
+  import { nextSeenForIntent, predefinedFollowUp } from "../../lib/rag/predefined.ts";
+  import { deliverAssistantReply, isPredefinedChatReply } from "./predefined-delay.ts";
   import { chatPanelBox, mountChatAnswer, PHONE_CHAT_QUERY, shouldPinChatPanel } from "./render.ts";
+
+  const PREDEFINED_SEEN_KEY = "chat-predefined-seen";
+
+  function readPredefinedSeen(intent) {
+    try {
+      const raw = sessionStorage.getItem(PREDEFINED_SEEN_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      const list = parsed && typeof parsed === "object" ? parsed[intent] : null;
+      if (!Array.isArray(list)) return [];
+      return list.filter((id) => typeof id === "string");
+    } catch {
+      return [];
+    }
+  }
+
+  function writePredefinedSeen(intent, seen) {
+    try {
+      const raw = sessionStorage.getItem(PREDEFINED_SEEN_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      const store = parsed && typeof parsed === "object" ? parsed : {};
+      store[intent] = seen;
+      sessionStorage.setItem(PREDEFINED_SEEN_KEY, JSON.stringify(store));
+    } catch {
+      // Storage can be blocked. The next answer may repeat a variant.
+    }
+  }
 
   const toggle = document.getElementById("chat-toggle");
   const panel = document.getElementById("chat-panel");
@@ -1408,10 +1445,10 @@ const suggestions = [
       mountChatAnswer(body, answer, sources);
     }
 
-    function showError(article, body, message, question, turn) {
+    function showError(article, body, message, question, turn, intent) {
       article.classList.add("is-error");
       body.replaceChildren(makeError(message, () => {
-        void ask(question, turn);
+        void ask(question, turn, intent);
       }));
     }
 
@@ -1460,8 +1497,9 @@ const suggestions = [
       return { message, resetsAt };
     }
 
-    async function ask(question, existingTurn) {
+    async function ask(question, existingTurn, intent) {
       const text = question.trim();
+      const intentId = typeof intent === "string" && intent.trim() ? intent.trim() : "";
       if (!text || isLoading || holdActive()) return;
 
       suggestions.hidden = true;
@@ -1482,12 +1520,17 @@ const suggestions = [
 
       isLoading = true;
       setBusy(true);
+      const followUp = predefinedFollowUp(text, intentId, readPredefinedSeen);
+      const priorSeen = followUp ? followUp.seen : [];
 
       try {
+        const payload = followUp
+          ? { question: text, intent: followUp.intentId, seen: priorSeen }
+          : { question: text };
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: text }),
+          body: JSON.stringify(payload),
         });
 
         if (!response.ok) {
@@ -1509,7 +1552,7 @@ const suggestions = [
             placeAllowance();
             return;
           }
-          showError(article, body, failure.message, text, turn);
+          showError(article, body, failure.message, text, turn, intentId);
           return;
         }
 
@@ -1517,18 +1560,44 @@ const suggestions = [
         try {
           data = await response.json();
         } catch {
-          showError(article, body, "The assistant returned an unreadable response. Please try again.", text, turn);
+          showError(article, body, "The assistant returned an unreadable response. Please try again.", text, turn, intentId);
           return;
         }
 
         if (!data || typeof data.answer !== "string" || !data.answer.trim()) {
-          showError(article, body, "The assistant returned an empty answer. Please try again.", text, turn);
+          showError(article, body, "The assistant returned an empty answer. Please try again.", text, turn, intentId);
           return;
         }
 
-        showAnswer(article, body, data.answer, data.sources);
+        const predefined = isPredefinedChatReply(data);
+        if (predefined && followUp && typeof data.variant_id === "string") {
+          const next = nextSeenForIntent(followUp.intentId, priorSeen, data.variant_id);
+          if (next) writePredefinedSeen(followUp.intentId, next);
+        }
+
+        if (!predefined) {
+          showAnswer(article, body, data.answer, data.sources);
+        } else {
+          // isLoading stays true through this pause, so a second question cannot
+          // overtake this one. The server has already responded.
+          const replyAbort = new AbortController();
+          const cancelReply = () => replyAbort.abort();
+          window.addEventListener("pagehide", cancelReply, { once: true });
+          try {
+            await deliverAssistantReply({
+              predefined: true,
+              signal: replyAbort.signal,
+              show: () => {
+                if (!turn.isConnected || replyAbort.signal.aborted) return;
+                showAnswer(article, body, data.answer, data.sources);
+              },
+            });
+          } finally {
+            window.removeEventListener("pagehide", cancelReply);
+          }
+        }
       } catch {
-        showError(article, body, "Network error. Please check your connection and try again.", text, turn);
+        showError(article, body, "Network error. Please check your connection and try again.", text, turn, intentId);
       } finally {
         article.removeAttribute("aria-busy");
         isLoading = false;
@@ -1551,7 +1620,7 @@ const suggestions = [
       if (!(target instanceof Element)) return;
       const button = target.closest("button");
       if (!(button instanceof HTMLButtonElement) || isLoading || holdActive()) return;
-      void ask(button.dataset.question || button.textContent || "");
+      void ask(button.dataset.question || button.textContent || "", undefined, button.dataset.intent || "");
     });
 
     // Returns the bottom edge of the visual viewport in layout coordinates.

@@ -8,7 +8,7 @@ import { nav, site } from "../data/site";
 <header class="sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur-sm">
   <div class="wrap">
     <div class="flex h-14 items-center justify-between gap-6">
-      <a href="#top" class="font-serif text-[1.05rem] tracking-[-0.02em] text-ink">
+      <a href={Astro.url.pathname === "/" ? "#top" : "/#top"} class="font-serif text-[1.05rem] tracking-[-0.02em] text-ink">
         {site.name}
       </a>
       <!-- Right-hand cluster: desktop nav links + theme toggle + mobile Menu button -->

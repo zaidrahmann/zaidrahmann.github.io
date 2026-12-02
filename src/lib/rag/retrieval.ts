@@ -30,7 +30,7 @@ import { embedWithRetry } from './embeddings.ts';
  */
 const TRUSTED_HREFS: Record<string, string> = {
   'publications/cam-poem.md': 'https://doi.org/10.1016/j.array.2026.101419',
-  'publications/spark-nids.md': 'https://beei.org/index.php/EEI/article/view/13925',
+  'publications/spark-nids.md': 'https://doi.org/10.11591/eei.v15i6.13925',
   'publications/burn-depth.md': 'https://doi.org/10.1109/icecte69292.2026.11429352',
   'publications/feature-envy.md': 'https://doi.org/10.1109/icecte69292.2026.11429407',
   'publications/credittransact.md': 'https://doi.org/10.1109/i-smac70384.2026.11747227',
