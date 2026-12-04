@@ -54,9 +54,9 @@ export const projects: ProjectItem[] = [
     links: [],
   },
   {
-    title: "LLM systems for enterprise risk management",
+    title: "LLM systems for CollabAI and operational risk",
     summary:
-      "Industry work at SJ Innovation and Sysonex on risk and incident applications. The systems use model routing, caching, FastAPI services, retrieval, and workflow automation with n8n and webhooks.",
+      "Industry work on CollabAI at SJ Innovation, an open-source, self-hosted AI operation platform for small and medium-sized businesses, and on operational-risk applications at Sysonex. The systems use model routing, caching, FastAPI services, retrieval, and workflow automation with n8n and webhooks.",
     note: "Built for employers. The source is not public.",
     keywords: ["Large language models", "FastAPI", "Redis", "n8n"],
     links: [],

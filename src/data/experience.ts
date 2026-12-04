@@ -63,7 +63,7 @@ export const experience: ExperienceItem[] = [
       { text: "Contributed to " },
       { text: "CollabAI", href: "https://collabai.software/" },
       {
-        text: ", an AI-backed system for enterprise risk management. Work included LLM API integration, context compression, model routing, caching, and workflow automation with n8n, webhooks, and REST APIs. LLM API expenditure fell by about 20–35%, and some automated workflows ran up to 60% faster.",
+        text: ", an open-source, self-hosted AI operation platform for small and medium-sized businesses. Work included LLM API integration, context compression, model routing, caching, and workflow automation with n8n, webhooks, and REST APIs. LLM API expenditure fell by about 20–35%, and some automated workflows ran up to 60% faster.",
       },
     ],
   },

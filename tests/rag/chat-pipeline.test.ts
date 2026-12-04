@@ -596,3 +596,35 @@ describe('rate-limit backend unavailable', () => {
     assert.notEqual(result.body['error'], LLM_BACKEND_UNAVAILABLE_MESSAGE);
   });
 });
+
+describe('blank questions', () => {
+  const blanks = ['', '   ', '\n', '\n\n', ' \t\r\n '];
+
+  for (const question of blanks) {
+    it(`rejects ${JSON.stringify(question)} before Gemini, retrieval, generation, or a rate limit`, async () => {
+      const store = new MemoryRateLimitStore();
+      const result = await runChat(question, { store });
+      assert.equal(result.status, 400);
+      assert.equal(result.body['error'], 'Question cannot be empty.');
+      assert.equal(result.spies.gemini, 0);
+      assert.equal(result.spies.retrieve, 0);
+      assert.equal(result.spies.generate, 0);
+      assert.deepEqual(store.keys(), []);
+    });
+  }
+
+  it('still rate-limits and answers a real question after a blank one is rejected', async () => {
+    const store = new MemoryRateLimitStore();
+    const blank = await runChat(' \n ', { store });
+    assert.equal(blank.status, 400);
+    assert.equal(blank.spies.gemini, 0);
+    assert.deepEqual(store.keys(), []);
+
+    const real = await runChat('Explain his CAM-PoEm architecture.', { store });
+    assert.equal(real.status, 200);
+    assert.equal(real.spies.gemini, 1);
+    assert.equal(real.spies.retrieve, 1);
+    assert.equal(real.spies.generate, 1);
+    assert.ok(store.keys().length > 0);
+  });
+});

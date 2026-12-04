@@ -480,6 +480,57 @@ export function shouldPinChatPanel(state: {
   return covered >= KEYBOARD_COVER_THRESHOLD;
 }
 
+export interface ComposerState {
+  value: string;
+  loading: boolean;
+  confirming: boolean;
+  paused: boolean;
+}
+
+/** True when the draft contains something other than whitespace. */
+export function hasComposerQuestion(value: string): boolean {
+  return value.trim().length > 0;
+}
+
+/**
+ * Send stays muted during a request, a new-chat confirmation, or an allowance
+ * hold, and whenever the draft has no meaningful text.
+ */
+export function isSendDisabled(state: ComposerState): boolean {
+  return state.loading || state.confirming || state.paused || !hasComposerQuestion(state.value);
+}
+
+export type ComposerDecision =
+  | { accept: true; question: string }
+  | { accept: false; reason: "empty" | "busy" };
+
+/**
+ * Shared gate for Enter, the Send button, and any other submit path.
+ * An empty or whitespace-only draft is refused before a bubble or a request.
+ */
+export function decideComposerSubmit(state: ComposerState): ComposerDecision {
+  if (state.loading || state.confirming || state.paused) {
+    return { accept: false, reason: "busy" };
+  }
+  const question = state.value.trim();
+  if (!question) return { accept: false, reason: "empty" };
+  return { accept: true, question };
+}
+
+/**
+ * Enter submits only when the shared gate accepts the draft.
+ * Shift+Enter inserts a newline and never submits.
+ */
+export function composerEnterSubmits(
+  key: string,
+  shiftKey: boolean,
+  isComposing: boolean,
+  state: ComposerState,
+): boolean {
+  if (key !== "Enter" || shiftKey || isComposing) return false;
+  return decideComposerSubmit(state).accept;
+}
+
 export function chatPanelBox(
   offsetTop: number,
   viewportHeight: number,

@@ -29,6 +29,15 @@ describe('validateQuestion', () => {
   it('rejects whitespace-only string', () => {
     const r = validateQuestion('   ');
     assert.equal(r.valid, false);
+    assert.equal(r.error, 'Question cannot be empty.');
+  });
+
+  it('rejects newline-only and mixed whitespace after trimming', () => {
+    for (const value of ['\n', '\n\n', '\t', ' \t\r\n ']) {
+      const r = validateQuestion(value);
+      assert.equal(r.valid, false, JSON.stringify(value));
+      assert.equal(r.error, 'Question cannot be empty.');
+    }
   });
 
   it('rejects non-string', () => {
@@ -210,6 +219,17 @@ describe('validateChatRequest', () => {
   });
 
   it('rejects empty question', () => {
-    assert.equal(validateChatRequest({ question: '' }).valid, false);
+    const r = validateChatRequest({ question: '' });
+    assert.equal(r.valid, false);
+    assert.equal(r.error, 'Question cannot be empty.');
+  });
+
+  it('rejects whitespace-only and newline-only questions after trimming', () => {
+    for (const question of ['   ', '\n', '\n\n', ' \t\r\n ']) {
+      const r = validateChatRequest({ question });
+      assert.equal(r.valid, false, JSON.stringify(question));
+      assert.equal(r.error, 'Question cannot be empty.');
+      assert.equal(r.question, undefined);
+    }
   });
 });

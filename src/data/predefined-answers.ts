@@ -146,7 +146,7 @@ export const predefinedIntents: readonly PredefinedIntent[] = [
       {
         id: 'llm-experience-4',
         text: [
-          'At SJ Innovation, Zaid worked on CollabAI, integrating language models into enterprise workflows. He contributed to context compression, model routing, caching and automation using n8n, webhooks and REST APIs. These improvements reduced LLM API expenditure by approximately 20–35%.',
+          'At SJ Innovation, Zaid worked on CollabAI, an open-source, self-hosted AI operation platform for small and medium-sized businesses. He contributed to context compression, model routing, caching and automation using n8n, webhooks and REST APIs. These improvements reduced LLM API expenditure by approximately 20–35%.',
           'He now works at Sysonex on operational-risk applications, focusing on fine-tuning historical incident data, FastAPI services, Redis caching and production observability.',
           `He has also developed independent projects such as [DocuMind-RAG](${DOCUMIND_URL}).`,
         ].join('\n\n'),

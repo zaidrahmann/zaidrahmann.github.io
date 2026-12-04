@@ -28,8 +28,8 @@ href: https://sjinnovation.com/
 
 ## Role and Responsibilities
 
-Zaid contributed to CollabAI (https://collabai.software/), an AI-backed system for enterprise risk management. The work included LLM API integration, context compression, model routing, caching, and workflow automation with n8n, webhooks, and REST APIs. It lowered LLM API expenditure by about 20–35%, and some automated workflows ran up to 60% faster.
+Zaid contributed to CollabAI (https://collabai.software/), an open-source, self-hosted AI operation platform for small and medium-sized businesses. The work included LLM API integration, context compression, model routing, caching, and workflow automation with n8n, webhooks, and REST APIs. It lowered LLM API expenditure by about 20–35%, and some automated workflows ran up to 60% faster.
 
 ## Keywords
 
-Large language models, LLM API integration, context compression, model routing, caching, n8n, workflow automation, webhooks, REST APIs, enterprise risk management
+Large language models, LLM API integration, context compression, model routing, caching, n8n, workflow automation, webhooks, REST APIs, self-hosted AI, AI agents
